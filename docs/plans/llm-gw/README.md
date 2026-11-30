@@ -22,12 +22,14 @@
 | 1 | [01-ollama-baseline.md](01-ollama-baseline.md) | Ollama 설치, 기존 `http-proxy`로 Ollama 중계 | Gateway → Ollama 경로가 플러그인 없이도 도는지 | 완료 (2026-11-30) |
 | 2 | [02-plugin-skeleton.md](02-plugin-skeleton.md) | `llm-openai` 모듈 뼈대. 고정 응답만 돌려줌 | zip 로딩 → config 주입 → `connect()` 호출 | 완료 (2026-11-30) |
 | 3 | [03-relay.md](03-relay.md) | provider로 요청 중계 | 요청 body와 응답 상태·body가 그대로 오가는지 | 완료 (2026-11-30) |
-| 4 | [04-auth-injection.md](04-auth-injection.md) | (a) provider 인증 주입 | 클라이언트 `Authorization`이 지워지고 provider 키가 붙는지 | 대기 |
+| 4 | [04-auth-injection.md](04-auth-injection.md) | (a) provider 인증 주입 | 클라이언트 `Authorization`이 지워지고 provider 키가 붙는지 | 완료 (2026-11-30) |
 | 5 | [05-path-allowlist.md](05-path-allowlist.md) | (b) 경로 허용 목록 | 허용 밖 경로가 provider 호출 없이 거절되는지 | 대기 |
 | 6 | [06-usage-logging.md](06-usage-logging.md) | (d) 사용량 로그 | 토큰 수와 모델이 로그에 남고, 실패해도 응답은 그대로인지 | 대기 |
 | 7 | [07-wrap-up.md](07-wrap-up.md) | 문서, 스모크 테스트 정리 | PLAN.md Phase 2 완료 기준 | 대기 |
 
 단계를 끝낼 때마다 이 표의 상태를 바꿉니다.
+
+각 단계 문서의 끝에는 같은 순서로 세 섹션이 있습니다. **결과**(무엇을 확인했나), **코드 변경 기록**(어떤 파일을 왜 바꿨나, 커밋 해시), **시행착오**(무엇이 막혔고 어떻게 풀었나).
 
 ## 단계마다 지킬 순서
 
@@ -77,3 +79,4 @@ PLAN.md Phase 4로 넘깁니다. 필요해지면 이 폴더에 단계 문서를 
 - 사용량을 metrics 필드나 리포터로 내보내기, 토큰 기반 제한
 - 여러 provider와 모델 라우팅, 형식 변환이 필요한 provider(Anthropic 등)
 - provider 오류 형식 정규화
+- provider 키를 평문 대신 환경 변수나 secret provider에서 읽기 (4단계에서 미룸)

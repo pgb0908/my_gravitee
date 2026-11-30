@@ -112,6 +112,37 @@ RED 단계에서 Gateway 테스트는 **503**으로 실패했습니다. factory�
 
 빌드와 gateway-home 반영에서 겪은 문제는 아래 "시행착오"에 정리했습니다.
 
+## 코드 변경 기록
+
+커밋: `117767254b` feat: add the llm-openai endpoint plugin skeleton (13개 파일, +507줄)
+
+`<모듈>` = `gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai`
+
+**새 모듈**
+
+| 파일 | 내용 |
+|---|---|
+| `<모듈>/pom.xml` | 부모는 `gravitee-apim-plugin-endpoint`. 의존성은 모두 `provided`(`gravitee-gateway-api`, `gravitee-common`, `gravitee-plugin-annotation-processors`, Jackson, `hibernate-validator`). 테스트용으로 `gravitee-apim-gateway-tests-sdk`, `gravitee-apim-plugin-entrypoint-http-proxy`. `maven-assembly-plugin`으로 zip 생성 |
+| `<모듈>/src/main/assembly/plugin-assembly.xml` | zip 구성: 플러그인 jar + `schemas/`. http-proxy 것에서 `images/` 항목만 뺌 |
+| `<모듈>/src/main/resources/plugin.properties` | `id=llm-openai`, `type=endpoint-connector`, `class=...LlmOpenAiEndpointConnectorFactory` |
+| `<모듈>/src/main/resources/schemas/schema-form.json` | endpoint `configuration`의 스키마. `baseUrl`(필수, EL 지원) |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``configuration/LlmOpenAiEndpointConnectorConfiguration.java` | 설정 클래스. `baseUrl` 필드 하나. `@ConfigurationEvaluator`로 Evaluator 생성 |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorFactory.java` | `HttpEndpointSyncConnectorFactory` 구현. 설정 JSON을 읽고 Evaluator로 EL을 치환해 connector를 만듦. 설정이 잘못되면 ERROR 로그를 남기고 `null` |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnector.java` | `HttpEndpointSyncConnector` 상속. `id()` = `llm-openai`, `REQUEST_RESPONSE` 모드. 생성자에서 `baseUrl`이 비었으면 거절. `connect()`는 고정 응답(200, `{"object":"llm-openai.stub"}`) |
+| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorFactoryTest.java` | factory 단위 테스트 9개 |
+| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorGatewayTest.java` | tests-sdk로 Gateway를 띄워 `/llm` 요청이 고정 응답을 받는지 확인 |
+| `<모듈>/src/test/resources/apis/llm-api.json` | 테스트용 API 정의(경로 `/llm`, endpoint `llm-openai`) |
+
+**기존 파일 수정**
+
+| 파일 | 변경 |
+|---|---|
+| `gravitee-apim-plugin/gravitee-apim-plugin-endpoint/pom.xml` | `<modules>`에 `gravitee-apim-plugin-endpoint-llm-openai` 한 줄 추가 |
+| `scripts/gateway-home/gateway-home.sh` | `repo_plugins`에 새 모듈 한 줄 추가. `assemble` 때 zip을 `plugins/`에 넣음 |
+| `scripts/gateway-home/template/apis/llm-api.json` | 새 템플릿. `echo-api.json`과 같은 `apiEvent` 감싸기 형식. 경로 `/llm`, endpoint `llm-openai`, `baseUrl` `http://127.0.0.1:11434` |
+
+저장소 밖에서는 `gateway-home/plugins/`에 zip을 넣고(`assemble`), `gateway-home/apis/`에 `llm-api.json`을 복사했습니다.
+
 ## 시행착오
 
 ### 1. 본보기 선택: mock 대신 http-proxy

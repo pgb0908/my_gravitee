@@ -101,6 +101,25 @@ provider 호출은 connector와 분리된 `provider` 패키지에 두었습니�
 
 스트리밍 응답 body가 비어서 오던 버그를 포함해, 구현 중에 겪은 문제는 아래 "시행착오"에 정리했습니다.
 
+## 코드 변경 기록
+
+커밋: `6b75ecaea3` feat: relay llm-openai requests to the provider (8개 파일, +452줄 −20줄)
+
+`<모듈>` = `gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai`
+
+| 파일 | 변경 | 내용 |
+|---|---|---|
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnector.java` | 수정 | 고정 응답을 지우고 중계로 바꿈. `connect()`: 요청 body 읽기 → `ProviderClient.send()` → `writeResponse()`로 상태·`Content-Type`·body 쓰기 → 실패하면 `interruptWith(502, LLM_PROVIDER_UNREACHABLE)`. 넘기는 요청 헤더 허용 목록(`Content-Type`, `Accept`), 경로·쿼리 조합(`pathAndQuery`), 멈출 때 HTTP client 닫기(`doStop`) 추가. body는 `chunks(...)`로 씀 |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``provider/ProviderAddress.java` | 추가 | `baseUrl`을 host, port, ssl, 기본 경로로 파싱. http/https가 아니거나 URL이 아니거나 host가 없으면 `IllegalArgumentException` |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``provider/ProviderCall.java` | 추가 | provider로 보낼 요청(메서드, 경로+쿼리, 헤더, body) record |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``provider/ProviderAnswer.java` | 추가 | provider에서 받은 응답(상태, `Content-Type`, body 전체) record |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``provider/ProviderClient.java` | 추가 | Vert.x HTTP client로 provider 호출. client는 첫 호출 때 `synchronized`로 한 번만 만들고 `close()`로 닫음. 응답 body를 전부 읽어 `ProviderAnswer`로 돌려줌 |
+| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorFactoryTest.java` | 수정 | 잘못된 `baseUrl` 형식 2가지(`not a url`, `ftp://...`) 추가 |
+| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorGatewayTest.java` | 수정 | 고정 응답 테스트를 중계 테스트 6개로 바꿈. `configureApi`에서 `baseUrl`을 WireMock 포트로 바꾸고, 응답을 한 체인에서 모으는 도우미(`exchange`, `GatewayAnswer`) 추가 |
+| `<모듈>/src/test/resources/apis/llm-api-unreachable.json` | 추가 | 연결 불가 테스트용 API(경로 `/llm-unreachable`) |
+
+`factory`, 설정 클래스, `plugin.properties`, 스키마, `gateway-home.sh`, 템플릿은 바꾸지 않았습니다. 저장소 밖에서는 `gateway-home/plugins/`의 zip만 새 것으로 바꿨습니다.
+
 ## 시행착오
 
 ### 1. tests-sdk가 `baseUrl`을 WireMock 포트로 바꿔 주지 않음

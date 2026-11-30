@@ -97,6 +97,17 @@ pkill -u "$USER" -f '[o]llama serve'           # 끌 때
 - `llm-baseline-api.json`은 지금 실행 중인 home(`gateway-home/apis/`)에만 두었고, 템플릿에는 넣지 않았습니다. Ollama가 없는 환경에서 assemble하면 이 API만 실패하기 때문입니다.
 - http-proxy의 기본 타임아웃 안에서 응답이 왔습니다. 더 큰 모델이나 긴 응답에서는 타임아웃을 다시 봐야 합니다(3단계 열린 질문).
 
+## 코드 변경 기록
+
+**저장소 코드는 바꾸지 않았습니다.** 저장소 밖에서 바꾼 것만 있습니다.
+
+| 위치 | 변경 | 내용 |
+|---|---|---|
+| `~/.local/ollama/` | 추가 | Ollama v0.40.17 실행 파일(`bin/ollama`)과 라이브러리(`lib/`) |
+| `~/.local/ollama-download/v0.40.17/` | 추가 | 받은 원본 압축 파일과 `sha256sum.txt` |
+| `~/.ollama/models/` | 추가 | `qwen2.5:0.5b` 모델 |
+| `gateway-home/apis/llm-baseline-api.json` | 추가 | 기존 http-proxy endpoint로 Ollama를 중계하는 비교용 API. `echo-api.json`을 복사해 id(`llm-baseline`), 경로(`/llm-baseline`), target(`http://127.0.0.1:11434`)만 바꿈. 템플릿에는 넣지 않음 |
+
 ## 시행착오
 
 ### 1. 최신 버전을 바로 쓰지 않음
