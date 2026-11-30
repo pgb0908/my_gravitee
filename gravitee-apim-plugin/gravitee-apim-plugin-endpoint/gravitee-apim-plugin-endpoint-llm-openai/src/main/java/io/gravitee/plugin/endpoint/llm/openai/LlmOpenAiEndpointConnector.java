@@ -23,6 +23,7 @@ import io.gravitee.gateway.reactive.api.context.http.HttpExecutionContext;
 import io.gravitee.gateway.reactive.api.context.http.HttpRequest;
 import io.gravitee.gateway.reactive.api.context.http.HttpResponse;
 import io.gravitee.plugin.endpoint.llm.openai.configuration.LlmOpenAiEndpointConnectorConfiguration;
+import io.gravitee.plugin.endpoint.llm.openai.configuration.LlmOpenAiEndpointConnectorSharedConfiguration;
 import io.gravitee.plugin.endpoint.llm.openai.provider.ProviderAddress;
 import io.gravitee.plugin.endpoint.llm.openai.provider.ProviderAnswer;
 import io.gravitee.plugin.endpoint.llm.openai.provider.ProviderCall;
@@ -44,16 +45,22 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
     static final String PROVIDER_UNREACHABLE_KEY = "LLM_PROVIDER_UNREACHABLE";
     private static final String ENDPOINT_ID = "llm-openai";
     private static final String CONTENT_TYPE = "Content-Type";
+    private static final String AUTHORIZATION = "Authorization";
     private static final List<String> FORWARDED_REQUEST_HEADERS = List.of(CONTENT_TYPE, "Accept");
 
     final LlmOpenAiEndpointConnectorConfiguration configuration;
+    final LlmOpenAiEndpointConnectorSharedConfiguration sharedConfiguration;
     private final ProviderClient providerClient;
 
-    public LlmOpenAiEndpointConnector(LlmOpenAiEndpointConnectorConfiguration configuration) {
+    public LlmOpenAiEndpointConnector(
+        LlmOpenAiEndpointConnectorConfiguration configuration,
+        LlmOpenAiEndpointConnectorSharedConfiguration sharedConfiguration
+    ) {
         if (configuration.getBaseUrl() == null || configuration.getBaseUrl().isBlank()) {
             throw new IllegalArgumentException("baseUrl cannot be null or empty");
         }
         this.configuration = configuration;
+        this.sharedConfiguration = sharedConfiguration;
         this.providerClient = new ProviderClient(ProviderAddress.parse(configuration.getBaseUrl()));
     }
 
@@ -72,7 +79,9 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
         return ctx
             .request()
             .bodyOrEmpty()
-            .flatMap(body -> providerClient.send(ctx.getComponent(Vertx.class), providerCall(ctx.request(), body)))
+            .flatMap(body ->
+                providerClient.send(ctx.getComponent(Vertx.class), providerCall(ctx.request(), body, sharedConfiguration.getApiKey()))
+            )
             .doOnSuccess(answer -> writeResponse(ctx.response(), answer))
             .ignoreElement()
             .onErrorResumeNext(error -> {
@@ -93,7 +102,9 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
             );
     }
 
-    private static ProviderCall providerCall(HttpRequest request, Buffer body) {
+    // The client's own Authorization is never forwarded (it is not in FORWARDED_REQUEST_HEADERS): the provider only
+    // ever sees the configured key, so clients cannot use or probe the provider with credentials of their own.
+    private static ProviderCall providerCall(HttpRequest request, Buffer body, String apiKey) {
         final Map<String, String> headers = new LinkedHashMap<>();
         FORWARDED_REQUEST_HEADERS.forEach(name -> {
             final String value = request.headers().get(name);
@@ -101,6 +112,9 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
                 headers.put(name, value);
             }
         });
+        if (apiKey != null && !apiKey.isBlank()) {
+            headers.put(AUTHORIZATION, "Bearer " + apiKey);
+        }
         return new ProviderCall(HttpMethod.valueOf(request.method().name()), pathAndQuery(request), headers, body.getBytes());
     }
 

@@ -22,6 +22,8 @@ import io.gravitee.gateway.reactive.api.exception.PluginConfigurationException;
 import io.gravitee.gateway.reactive.api.helper.PluginConfigurationHelper;
 import io.gravitee.plugin.endpoint.llm.openai.configuration.LlmOpenAiEndpointConnectorConfiguration;
 import io.gravitee.plugin.endpoint.llm.openai.configuration.LlmOpenAiEndpointConnectorConfigurationEvaluator;
+import io.gravitee.plugin.endpoint.llm.openai.configuration.LlmOpenAiEndpointConnectorSharedConfiguration;
+import io.gravitee.plugin.endpoint.llm.openai.configuration.LlmOpenAiEndpointConnectorSharedConfigurationEvaluator;
 import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.CustomLog;
@@ -47,7 +49,11 @@ public class LlmOpenAiEndpointConnectorFactory implements HttpEndpointSyncConnec
             LlmOpenAiEndpointConnectorConfigurationEvaluator evaluator = new LlmOpenAiEndpointConnectorConfigurationEvaluator(
                 pluginConfigurationHelper.readConfiguration(LlmOpenAiEndpointConnectorConfiguration.class, configuration)
             );
-            return new LlmOpenAiEndpointConnector(evaluator.evalNow(deploymentContext));
+            LlmOpenAiEndpointConnectorSharedConfigurationEvaluator sharedEvaluator =
+                new LlmOpenAiEndpointConnectorSharedConfigurationEvaluator(
+                    pluginConfigurationHelper.readConfiguration(LlmOpenAiEndpointConnectorSharedConfiguration.class, sharedConfiguration)
+                );
+            return new LlmOpenAiEndpointConnector(evaluator.evalNow(deploymentContext), sharedEvaluator.evalNow(deploymentContext));
         } catch (PluginConfigurationException | IllegalArgumentException e) {
             log.error("Unable to create the llm-openai endpoint connector because its configuration is invalid", e);
             return null;

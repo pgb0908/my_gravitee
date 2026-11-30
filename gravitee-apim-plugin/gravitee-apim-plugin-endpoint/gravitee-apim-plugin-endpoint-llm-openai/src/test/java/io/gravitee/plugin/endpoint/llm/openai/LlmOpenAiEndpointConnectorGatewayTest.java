@@ -162,6 +162,31 @@ class LlmOpenAiEndpointConnectorGatewayTest extends AbstractGatewayTest {
     }
 
     @Test
+    @DeployApi("/apis/llm-api-with-key.json")
+    void should_send_the_configured_api_key_instead_of_the_client_authorization(HttpClient httpClient) {
+        wiremock.stubFor(post("/v1/chat/completions").willReturn(okJson(CHAT_RESPONSE)));
+
+        GatewayAnswer answer = exchange(httpClient, HttpMethod.POST, "/llm-keyed/v1/chat/completions", request ->
+            request.putHeader("Content-Type", "application/json").putHeader("Authorization", "Bearer client-token").rxSend(CHAT_REQUEST)
+        );
+
+        assertThat(answer.status()).isEqualTo(200);
+        wiremock.verify(postRequestedFor(urlEqualTo("/v1/chat/completions")).withHeader("Authorization", equalTo("Bearer sk-test")));
+    }
+
+    @Test
+    void should_not_send_any_authorization_when_no_api_key_is_configured(HttpClient httpClient) {
+        wiremock.stubFor(post("/v1/chat/completions").willReturn(okJson(CHAT_RESPONSE)));
+
+        GatewayAnswer answer = exchange(httpClient, HttpMethod.POST, "/llm/v1/chat/completions", request ->
+            request.putHeader("Content-Type", "application/json").putHeader("Authorization", "Bearer client-token").rxSend(CHAT_REQUEST)
+        );
+
+        assertThat(answer.status()).isEqualTo(200);
+        wiremock.verify(postRequestedFor(urlEqualTo("/v1/chat/completions")).withoutHeader("Authorization"));
+    }
+
+    @Test
     @DeployApi("/apis/llm-api-unreachable.json")
     void should_answer_502_when_the_provider_cannot_be_reached(HttpClient httpClient) {
         GatewayAnswer answer = send(httpClient, HttpMethod.POST, "/llm-unreachable/v1/chat/completions", CHAT_REQUEST);

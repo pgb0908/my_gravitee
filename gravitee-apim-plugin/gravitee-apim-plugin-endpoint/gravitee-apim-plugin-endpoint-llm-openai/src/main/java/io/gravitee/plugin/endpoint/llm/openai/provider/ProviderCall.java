@@ -23,4 +23,10 @@ import java.util.Map;
  *
  * @param pathAndQuery the client path below the API context path, with its query string, starting with "/"
  */
-public record ProviderCall(HttpMethod method, String pathAndQuery, Map<String, String> headers, byte[] body) {}
+public record ProviderCall(HttpMethod method, String pathAndQuery, Map<String, String> headers, byte[] body) {
+    // Headers carry the provider key and the body carries the prompt: neither may end up in a log line.
+    @Override
+    public String toString() {
+        return "ProviderCall[method=" + method + ", pathAndQuery=" + pathAndQuery + "]";
+    }
+}

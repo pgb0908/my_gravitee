@@ -93,4 +93,30 @@ class LlmOpenAiEndpointConnectorFactoryTest {
     void should_not_create_connector_when_configuration_is_invalid(String configuration) {
         assertThat(cut.createConnector(deploymentContext, configuration, null)).isNull();
     }
+
+    @Test
+    void should_create_connector_with_api_key_from_shared_configuration() {
+        LlmOpenAiEndpointConnector connector = cut.createConnector(
+            deploymentContext,
+            "{\"baseUrl\":\"http://127.0.0.1:11434\"}",
+            "{\"apiKey\":\"sk-test\"}"
+        );
+
+        assertThat(connector).isNotNull();
+        assertThat(connector.sharedConfiguration.getApiKey()).isEqualTo("sk-test");
+    }
+
+    @Test
+    void should_create_connector_without_api_key_when_shared_configuration_is_absent() {
+        LlmOpenAiEndpointConnector connector = cut.createConnector(deploymentContext, "{\"baseUrl\":\"http://127.0.0.1:11434\"}", null);
+
+        assertThat(connector).isNotNull();
+        assertThat(connector.sharedConfiguration.getApiKey()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "not-json", "{\"unknown\":\"value\"}" })
+    void should_not_create_connector_when_shared_configuration_is_invalid(String sharedConfiguration) {
+        assertThat(cut.createConnector(deploymentContext, "{\"baseUrl\":\"http://127.0.0.1:11434\"}", sharedConfiguration)).isNull();
+    }
 }

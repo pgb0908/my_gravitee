@@ -1,0 +1,14 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+        "apiKey": {
+            "title": "Provider API key",
+            "description": "Sent to the provider as 'Authorization: Bearer <key>'. The client's own Authorization header is never forwarded. Leave empty for providers without authentication, such as a local Ollama. (Supports EL and secrets)",
+            "type": "string",
+            "gioConfig": {
+                "el": true
+            }
+        }
+    }
+}
