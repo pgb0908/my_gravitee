@@ -20,7 +20,7 @@
 | 단계 | 문서 | 붙이는 것 | 검증 포인트 | 상태 |
 |---|---|---|---|---|
 | 1 | [01-ollama-baseline.md](01-ollama-baseline.md) | Ollama 설치, 기존 `http-proxy`로 Ollama 중계 | Gateway → Ollama 경로가 플러그인 없이도 도는지 | 완료 (2026-11-30) |
-| 2 | [02-plugin-skeleton.md](02-plugin-skeleton.md) | `llm-openai` 모듈 뼈대. 고정 응답만 돌려줌 | zip 로딩 → config 주입 → `connect()` 호출 | 대기 |
+| 2 | [02-plugin-skeleton.md](02-plugin-skeleton.md) | `llm-openai` 모듈 뼈대. 고정 응답만 돌려줌 | zip 로딩 → config 주입 → `connect()` 호출 | 완료 (2026-11-30) |
 | 3 | [03-relay.md](03-relay.md) | provider로 요청 중계 | 요청 body와 응답 상태·body가 그대로 오가는지 | 대기 |
 | 4 | [04-auth-injection.md](04-auth-injection.md) | (a) provider 인증 주입 | 클라이언트 `Authorization`이 지워지고 provider 키가 붙는지 | 대기 |
 | 5 | [05-path-allowlist.md](05-path-allowlist.md) | (b) 경로 허용 목록 | 허용 밖 경로가 provider 호출 없이 거절되는지 | 대기 |
