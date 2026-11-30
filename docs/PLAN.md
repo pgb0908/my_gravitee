@@ -8,13 +8,14 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 
 | 단점 | 이 계획에서 대응하는 곳 |
 |---|---|
-| 핵심 코드가 저장소 수십 개로 흩어져 있고, 최근 버전은 비공개 피드에만 배포됨. 공개 소스만으로 빌드하려면 21개 저장소를 직접 빌드해야 함 | Phase 5: 필요한 라이브러리를 새 저장소로 흡수 |
-| 기동에 필요한 부품이 외부 플러그인 zip으로 나뉘어 있음 (zip이 하나 빠지면 기동 실패. 예: `NoClusterManagerException`) | Phase 5: 단일 노드 구현 내장 |
-| Gateway 곳곳에 엔터프라이즈 라이선스 검사가 얽혀 있음 | Phase 5: license 제거 |
-| V2(legacy)와 V4 실행 엔진이 함께 있어서 코드가 큼 | Phase 3: V2 제거 |
-| API 정의를 DB 배포 이벤트 형식으로만 읽음 (파일로 쓰려면 이중으로 감싸야 함) | Phase 3: 파일 기반 로더 |
+| 핵심 코드가 저장소 수십 개로 흩어져 있고, 최근 버전은 비공개 피드에만 배포됨. 공개 소스만으로 빌드하려면 21개 저장소를 직접 빌드해야 함 | Phase 6: 필요한 라이브러리를 새 저장소로 흡수 |
+| 기동에 필요한 부품이 외부 플러그인 zip으로 나뉘어 있음 (zip이 하나 빠지면 기동 실패. 예: `NoClusterManagerException`) | Phase 6: 단일 노드 구현 내장 |
+| Gateway 곳곳에 엔터프라이즈 라이선스 검사가 얽혀 있음 | Phase 6: license 제거 |
+| V2(legacy)와 V4 실행 엔진이 함께 있어서 코드가 큼 | Phase 4: V2 제거 |
+| API 정의를 DB 배포 이벤트 형식으로만 읽음 (파일로 쓰려면 이중으로 감싸야 함) | Phase 4: 파일 기반 로더 |
 
 - 작성일: 2026-11-24 (같은 날 최종 목표 기준으로 재구성)
+- 수정: 2026-11-30 (Phase 3에 통합 LLM Gateway 플러그인 추가, 이후 Phase 번호를 하나씩 미룸)
 - 기준 브랜치: `chore/gateway-only` (upstream `2b0ebc04e76` 기반)
 
 ## 로드맵
@@ -22,22 +23,25 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 진행은 두 단계로 나뉩니다. **1단계는 이 저장소에서** 코드를 이해하고 LLM 플러그인을 만듭니다. **2단계는 새 저장소에서** Gateway를 재구성합니다.
 
 ```
-1단계: 이 저장소 (upstream 구조 유지)          2단계: 새 저장소 (upstream 추적 중단)
-┌────────────────────────────────────┐        ┌─────────────────────────────────────────┐
-│ Phase 1  요청 경로 이해 (디버거)      │        │ Phase 5  gravitee-node 흡수와 축소       │
-│ Phase 2  llm-openai 플러그인 MVP     │ ─────▶ │          (외부 라이브러리 흡수의 첫 대상)  │
-│ Phase 3  덜 중요한 기능 걷어내기      │        │ 이후     플러그인 API 독립, Spring 결정   │
-└────────────────────────────────────┘        └─────────────────────────────────────────┘
-               Phase 4  LLM 기능 확장 (백로그. 두 단계와 병행할 수 있음)
+1단계: 이 저장소 (upstream 구조 유지)              2단계: 새 저장소 (upstream 추적 중단)
+┌──────────────────────────────────────────┐      ┌─────────────────────────────────────────┐
+│ Phase 1  요청 경로 이해 (디버거)            │      │ Phase 6  gravitee-node 흡수와 축소       │
+│ Phase 2  llm-openai endpoint 플러그인 MVP  │      │          (외부 라이브러리 흡수의 첫 대상)  │
+│ Phase 3  통합 LLM Gateway 플러그인          │ ───▶ │ 이후     플러그인 API 독립, Spring 결정   │
+│          (reactor + entrypoint + endpoint) │      │                                         │
+│ Phase 4  덜 중요한 기능 걷어내기            │      │                                         │
+└──────────────────────────────────────────┘      └─────────────────────────────────────────┘
+               Phase 5  LLM 기능 확장 (백로그. 두 단계와 병행할 수 있음)
 ```
 
 | Phase | 어디서 | 목적 | 상태 |
 |---|---|---|---|
 | 1 | 이 저장소 | V4 요청 경로와 endpoint connector 계약 이해 | 진행 중 |
-| 2 | 이 저장소 | `llm-openai` endpoint 플러그인 MVP. 이후 단계의 **회귀 테스트 안전망**도 함께 만듦 | 대기 |
-| 3 | 이 저장소 | 쓰지 않는 기능을 걷어내 재구성할 범위를 줄임 | 대기 |
-| 4 | 어디서든 | LLM 기능 확장 (스트리밍, 라우팅 등) | 백로그 |
-| 5 | 새 저장소 | gravitee-node를 내부 모듈로 흡수하고 축소 | 대기 (Phase 2 이후) |
+| 2 | 이 저장소 | `llm-openai` endpoint 플러그인 MVP. 이후 단계의 **회귀 테스트 안전망**도 함께 만듦 | 진행 중 ([docs/plans/llm-gw](plans/llm-gw/README.md)) |
+| 3 | 이 저장소 | `LLM_PROXY` 타입 API를 맡는 **reactor, entrypoint 플러그인**을 더해 endpoint와 함께 통합 LLM Gateway로 동작시킴 | 대기 (Phase 2 이후) |
+| 4 | 이 저장소 | 쓰지 않는 기능을 걷어내 재구성할 범위를 줄임 | 대기 |
+| 5 | 어디서든 | LLM 기능 확장 (스트리밍, 라우팅 등) | 백로그 |
+| 6 | 새 저장소 | gravitee-node를 내부 모듈로 흡수하고 축소 | 대기 (Phase 3 이후) |
 
 ## 확정한 결정
 
@@ -63,12 +67,17 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 ## 배경 사실
 
 - OpenAI 호환 "중계"만 할 거라면 기존 `http-proxy` endpoint로도 됩니다. 그래서 직접 만드는 플러그인은 단순 프록시가 못 하는 (a), (b), (d)를 맡습니다.
-- Gravitee에는 `ApiType.LLM_PROXY`가 정의되어 있지만, 이를 처리하는 플러그인(`gravitee-entrypoint-llm-proxy` 등)은 공개 저장소에 없어서 엔터프라이즈 전용으로 보입니다. 직접 만들어야 하고, 참고할 공개 구현이 없습니다.
+- Gravitee에는 `ApiType.LLM_PROXY`가 정의되어 있지만, 이를 처리하는 플러그인(`gravitee-entrypoint-llm-proxy` 등)은 공개 저장소에 없어서 엔터프라이즈 전용으로 보입니다. 직접 만들어야 하고, 참고할 공개 구현이 없습니다. Phase 3에서 만듭니다.
+- 지금 `type: LLM_PROXY`인 API를 배포하면 맡을 reactor가 없습니다. local sync의 `ApiMapper`는 `LLM_PROXY`를 받아들이지만, 기본 V4 실행기 `DefaultApiReactorFactory.canCreate()`는 `PROXY` 타입만 받습니다.
 - Gateway는 entrypoint, endpoint, policy, reactor를 모두 **플러그인 zip**으로 읽습니다. 공개 예제로 `endpoint-http-proxy`(main 코드 약 2,000줄)가 이 저장소에 있습니다.
 - 모듈별 역할과 빌드에 필요한 모듈은 저장소 루트의 `MODULES.md`에 정리되어 있습니다.
 - Gateway의 뼈대(객체 연결, 설정 주입, 기동 순서, 플러그인별 자식 컨텍스트)는 **Spring + gravitee-node**가 맡습니다. **Vert.x**는 네트워크 입출력을, **RxJava**는 요청 처리 파이프라인을 맡습니다. 요청을 처리하는 동안에는 Spring이 관여하지 않습니다.
 
-## 구현 방식: endpoint connector 플러그인
+## 구현 방식
+
+두 단계로 만듭니다. Phase 2는 endpoint 하나로 기능을 검증하고, Phase 3은 그 위에 reactor와 entrypoint를 더해 LLM 전용 API 타입으로 묶습니다.
+
+### Phase 2: endpoint connector 플러그인
 
 ```
 client ──▶ [entrypoint: http-proxy] ──▶ plan / flow / policies ──▶ [endpoint: llm-openai] ──▶ Ollama (/v1)
@@ -77,10 +86,20 @@ client ──▶ [entrypoint: http-proxy] ──▶ plan / flow / policies ─�
 
 - API는 기존 **V4 PROXY 타입**으로 정의하고, endpoint 타입만 새 플러그인(가칭 `llm-openai`)으로 지정합니다.
 - entrypoint, 플랜(Keyless/API Key), flow와 정책, local sync는 그대로 씁니다. 새로 만드는 범위가 가장 작습니다.
-- 다른 선택지는 지금 하지 않습니다.
-  - **reactor 플러그인**(`LLM_PROXY` 타입 전용 실행기): 자유도는 가장 높지만 요청 파이프라인 전체를 다시 만들어야 합니다. 필요가 생기면 다시 검토합니다.
-  - **policy만으로 구현**: provider 연결과 인증은 endpoint가 맡는 게 구조에 맞습니다.
-- 이 플러그인은 2단계에서도 그대로 씁니다. 플러그인 호환을 유지하는 동안에는 새 Gateway에도 같은 zip을 꽂을 수 있습니다.
+- **policy만으로 구현**하는 방법은 쓰지 않습니다. provider 연결과 인증은 endpoint가 맡는 게 구조에 맞습니다.
+
+### Phase 3: 통합 LLM Gateway (reactor + entrypoint + endpoint)
+
+```
+                  ┌─ [reactor: llm-proxy] ─ type: LLM_PROXY API를 맡는 실행기 ─────────────────────────┐
+client ──▶        │ [entrypoint: llm-proxy] ──▶ plan / flow / policies ──▶ [endpoint: llm-openai] ──┼──▶ provider
+                  └─ 새로 만듦          새로 만듦          기존 그대로             Phase 2 결과물 ─────────┘
+```
+
+- API 정의의 `type`을 `PROXY`에서 **`LLM_PROXY`**로 바꿉니다. 일반 프록시 API(`/echo`)와 LLM API가 서로 다른 실행기에서 돕니다.
+- 세 플러그인은 **클라이언트 쪽 계약 / 실행 순서 / provider 쪽 연결**로 나눠 맡습니다(Phase 3 절의 역할 표).
+- reactor는 처음부터 다시 만들지 않습니다. 기존 V4 실행기(`DefaultApiReactor`)의 단계 순서를 재사용하고, LLM에 필요한 부분만 덧붙입니다. 그래야 플랜, flow, 정책을 그대로 쓸 수 있습니다.
+- 세 플러그인 모두 2단계에서 그대로 씁니다. 플러그인 호환을 유지하는 동안에는 새 Gateway에도 같은 zip을 꽂을 수 있습니다.
 
 ---
 
@@ -141,8 +160,8 @@ client ──▶ [entrypoint: http-proxy] ──▶ plan / flow / policies ─�
 - connector 안에서 요청 헤더, 경로, body를 읽고 바꾸는 API는 무엇인가? 응답 body를 **가로채서 읽는** 방법은 무엇인가? ((d) 사용량 기록에 필요)
 - 요청을 거절할 때 쓰는 방법은 무엇인가? (`ctx.interruptWith(...)` 등, (b)에 필요)
 - 사용량을 남길 곳은 어디인가? 로그, metrics 추가 필드(`additionalMetrics` 등), 리포터 중에서 정합니다.
-- endpoint connector 플러그인은 Spring 컨텍스트 없이 factory로 직접 만들어지는가? (Phase 5의 Spring 결정에 영향)
-- (Phase 3 대비) `handlers-shared-policy-group`, `handlers-guardian`, `handlers-cluster`, `dictionary`는 각각 무슨 기능인가?
+- endpoint connector 플러그인은 Spring 컨텍스트 없이 factory로 직접 만들어지는가? (Phase 6의 Spring 결정에 영향)
+- (Phase 4 대비) `handlers-shared-policy-group`, `handlers-guardian`, `handlers-cluster`, `dictionary`는 각각 무슨 기능인가?
 
 ### 완료 기준
 
@@ -179,7 +198,7 @@ Ollama는 `Authorization` 헤더를 확인하지 않습니다. 그래서 (a)는 
 
 ### 먼저 쓸 테스트 (TDD)
 
-`gravitee-apim-gateway-tests-sdk`(`AbstractGatewayTest`)로 Gateway를 띄우고, WireMock을 가짜 OpenAI 서버로 씁니다. 이 테스트들은 Phase 3과 Phase 5에서 코드를 걷어낼 때 **동작이 유지되는지 확인하는 안전망**이 됩니다.
+`gravitee-apim-gateway-tests-sdk`(`AbstractGatewayTest`)로 Gateway를 띄우고, WireMock을 가짜 OpenAI 서버로 씁니다. 이 테스트들은 Phase 3에서 플러그인을 나눌 때와 Phase 4, Phase 6에서 코드를 걷어낼 때 **동작이 유지되는지 확인하는 안전망**이 됩니다.
 
 1. `POST /v1/chat/completions`의 body가 provider로 그대로 가고, provider 응답의 상태와 body가 그대로 돌아온다.
 2. provider로 가는 요청에 `Authorization: Bearer <설정한 키>`가 붙는다.
@@ -204,13 +223,69 @@ Ollama는 `Authorization` 헤더를 확인하지 않습니다. 그래서 (a)는 
 
 ---
 
-## Phase 3: 덜 중요한 기능 걷어내기
+## Phase 3: 통합 LLM Gateway (reactor + entrypoint + endpoint)
+
+Phase 2의 endpoint 플러그인에 **reactor와 entrypoint 플러그인을 더해**, `type: LLM_PROXY`인 API를 LLM Gateway 전용 경로로 처리합니다. Phase 2처럼 플러그인을 하나씩 붙이고, 붙일 때마다 자동 테스트와 curl로 검증합니다. 단계별 상세 계획은 Phase 2가 끝난 뒤 `docs/plans/`에 따로 씁니다.
+
+### 왜 플러그인을 나누나
+
+Phase 2에서는 endpoint 하나가 클라이언트 쪽 일(경로 허용 목록, OpenAI 형식 오류)과 provider 쪽 일(연결, 인증, 사용량)을 모두 맡습니다. provider가 늘어나면 클라이언트 쪽 일을 provider마다 반복하게 됩니다. 그래서 다음처럼 나눕니다.
+
+| 플러그인 | `plugin.properties` | 맡는 일 |
+|---|---|---|
+| reactor `llm-proxy` | `type=reactor` | `ReactorFactory.canCreate()`로 **`type: LLM_PROXY`인 V4 API만** 맡음. 기존 V4 실행기의 단계 순서(보안, 플랜, flow, 정책, endpoint 호출)를 재사용하고, LLM 전용 처리(요청 한 건의 모델과 사용량을 한 곳에서 기록)를 덧붙임 |
+| entrypoint `llm-proxy` | `type=entrypoint-connector`, HTTP listener | **클라이언트 쪽 OpenAI 계약.** 경로 허용 목록과 OpenAI 형식 오류(Phase 2에서 endpoint에 둔 것을 옮김), 요청 body의 `model`과 `stream`을 읽어 실행 컨텍스트 속성에 남김 |
+| endpoint `llm-openai` | Phase 2 그대로 | **provider 쪽 연결.** 중계, 인증 주입, 응답의 `usage` 읽기 |
+
+### 확인한 사실
+
+- reactor 플러그인은 `ReactorFactory`(`support`, `canCreate`, `create`)를 구현하고, `ReactorFactoryManager.register()`로 등록됩니다. endpoint와 달리 **Spring 자식 컨텍스트**로 로드됩니다(`DefaultReactorPluginManager`). Phase 6의 Spring 결정에 영향을 줍니다.
+- `DefaultApiReactorFactory`는 `AbstractApiReactorFactory`를 상속하고, `canCreate()`에서 `PROXY` 타입만 받습니다. LLM reactor는 이 구조를 재사용할 수 있는지부터 확인합니다.
+- entrypoint 플러그인의 공개 예제는 `gravitee-apim-plugin-entrypoint-http-proxy`(main 코드 약 160줄)입니다. `matches(ctx)`, `handleRequest(ctx)`, `handleResponse(ctx)`를 구현합니다.
+- tests-sdk는 `configureReactors(...)`로 테스트에서 reactor 플러그인을 등록할 수 있습니다(`GatewayRunner.registerReactors`).
+
+### 진행 순서
+
+| 순서 | 붙이는 것 | 검증 포인트 |
+|---|---|---|
+| 1 | reactor `llm-proxy` 뼈대 | `type: LLM_PROXY` API가 배포되고, `http-proxy` entrypoint + `llm-openai` endpoint 조합으로 Phase 2 테스트가 그대로 통과함. `PROXY` 타입 API(`/echo`)는 기존 실행기가 계속 맡음 |
+| 2 | entrypoint `llm-proxy` 뼈대 | entrypoint를 `llm-proxy`로 바꿔도 Phase 2 테스트가 통과함 |
+| 3 | 클라이언트 계약을 entrypoint로 옮김 | 허용 목록 밖 경로가 entrypoint에서 거절되고 endpoint는 호출되지 않음. endpoint의 허용 목록 코드는 지움(두 곳에 두지 않음) |
+| 4 | 요청 정보 전달 | entrypoint가 읽은 `model`, `stream`을 endpoint와 reactor가 컨텍스트 속성으로 읽을 수 있음 |
+| 5 | reactor의 LLM 전용 처리 | 요청 한 건의 API, 모델, 토큰 수가 한 줄로 기록됨. 실패한 요청도 응답은 그대로 감 |
+| 6 | gateway-home 반영 | 템플릿 `llm-api.json`을 `LLM_PROXY` 타입과 `llm-proxy` entrypoint로 바꾸고, 세 zip을 `repo_plugins`에 넣음. `/llm`, `/echo` curl 스모크 통과 |
+
+### 먼저 쓸 테스트
+
+1. `type: LLM_PROXY` API는 LLM reactor가 맡고, `type: PROXY` API는 기존 실행기가 맡는다.
+2. Phase 2 테스트 7개가 `LLM_PROXY` + `llm-proxy` entrypoint 구성에서도 통과한다.
+3. 허용 목록 밖 경로는 entrypoint에서 OpenAI 형식 오류로 거절되고, provider는 호출되지 않는다.
+4. 요청 body의 `model`이 실행 컨텍스트 속성으로 남는다. body가 JSON이 아니면 요청은 거절되지 않고 속성만 비어 있다.
+5. 플랜(Keyless, API Key)과 flow 정책이 `LLM_PROXY` API에서도 동작한다.
+
+### 완료 기준
+
+- [ ] 위 테스트와 Phase 2 테스트가 모두 통과함
+- [ ] gateway-home에서 `LLM_PROXY` 타입 `/llm` API로 Ollama 응답을 받음
+- [ ] `/echo`(일반 `PROXY` API)가 그대로 동작함
+- [ ] 세 플러그인의 역할 경계를 `docs/plans/`의 Phase 3 문서에 정리함
+
+### 열린 질문
+
+- reactor를 `DefaultApiReactorFactory` 상속으로 만들 수 있는지, 아니면 `AbstractApiReactorFactory`부터 구성해야 하는지. 생성자 의존성(`EntrypointConnectorPluginManager`, `EndpointConnectorPluginManager` 등 10여 개)을 Spring 자식 컨텍스트에서 받아야 합니다.
+- `LLM_PROXY` 타입에서 API 정의 검증(listener, entrypoint 타입 조합)이 어떻게 되는지. local sync가 받아들이는 것은 확인했지만 실행기 쪽 검증은 확인하지 않았습니다.
+- 사용량 기록을 endpoint(Phase 2 위치)에 둘지 reactor로 옮길지. 응답 body를 읽는 쪽은 endpoint라서, endpoint가 속성으로 넘기고 reactor가 기록하는 방식이 후보입니다.
+- 스트리밍(Phase 5)을 다룰 때 entrypoint가 SSE 응답을 어떻게 내보낼지. 이 Phase에서는 정하지 않고, 구조가 막지 않는지만 확인합니다.
+
+---
+
+## Phase 4: 덜 중요한 기능 걷어내기
 
 새 Gateway로 가져갈 범위를 줄이는 단계입니다. 여기서 지운 것은 2단계에서 옮길 필요가 없습니다. 모듈별 분류는 `MODULES.md` 5절을 참고하세요.
 
 규칙은 다음과 같습니다.
 - 한 번에 하나씩 지웁니다.
-- 지울 때마다 `mvn clean install`(테스트 포함), `gravitee-apim-gateway-integration-tests`, Phase 2 테스트, 그리고 `/echo`와 `/llm`에 대한 curl 스모크 테스트를 돌립니다.
+- 지울 때마다 `mvn clean install`(테스트 포함), `gravitee-apim-gateway-integration-tests`, Phase 2와 Phase 3 테스트, 그리고 `/echo`와 `/llm`에 대한 curl 스모크 테스트를 돌립니다.
 - 모두 통과하면 커밋을 하나 만듭니다.
 - 이 단계에서는 패키지명을 바꾸지 않습니다. 패키지명은 2단계에서 다룹니다.
 
@@ -224,7 +299,7 @@ Ollama는 `Authorization` 헤더를 확인하지 않습니다. 그래서 (a)는 
 
 ---
 
-## Phase 4: LLM 기능 확장 (백로그)
+## Phase 5: LLM 기능 확장 (백로그)
 
 Phase 2 이후 필요에 따라 진행합니다. 1단계와 2단계 어느 쪽에서 해도 됩니다.
 
@@ -239,7 +314,7 @@ Phase 2 이후 필요에 따라 진행합니다. 1단계와 2단계 어느 쪽�
 
 # 2단계: 새 Gateway
 
-## Phase 5: gravitee-node 흡수와 축소
+## Phase 6: gravitee-node 흡수와 축소
 
 ### 왜 gravitee-node부터인가
 
@@ -257,7 +332,7 @@ Gateway에서 `io.gravitee.node.*`를 import하는 `src/main` 파일은 135개�
 
 ### 시작 시점
 
-Phase 2가 끝난 뒤 시작합니다. 그때쯤이면 요청 경로와 기동 경로를 이해한 상태이고, Phase 2 테스트와 integration-tests가 안전망으로 있습니다.
+Phase 3이 끝난 뒤 시작합니다. 그때쯤이면 요청 경로와 기동 경로를 이해한 상태이고, Phase 2와 Phase 3 테스트, integration-tests가 안전망으로 있습니다.
 
 ### 원칙
 
@@ -282,7 +357,7 @@ Phase 2가 끝난 뒤 시작합니다. 그때쯤이면 요청 경로와 기동 �
 ### 단계
 
 **A. 흡수**
-- [ ] 새 저장소를 만들고, 1단계 결과물(Gateway 모듈, `llm-openai` 플러그인, gateway-home 스크립트, 테스트)을 옮김
+- [ ] 새 저장소를 만들고, 1단계 결과물(Gateway 모듈, `llm-proxy` reactor와 entrypoint, `llm-openai` endpoint 플러그인, gateway-home 스크립트, 테스트)을 옮김
 - [ ] gravitee-node의 핵심 모듈과 단순화 대상 모듈을 **패키지명 그대로** 내부 모듈로 가져옴
 - [ ] `cluster`와 `cache`의 standalone 구현을 내장하고, cluster 플러그인 탐색과 `NoClusterManagerException`을 제거함
 - [ ] gateway-home에서 node cluster/cache 플러그인 zip을 뺌
@@ -316,7 +391,7 @@ Phase 2가 끝난 뒤 시작합니다. 그때쯤이면 요청 경로와 기동 �
 
 - [ ] 빌드가 공개 Maven Central만으로 됨 (직접 빌드해서 `~/.m2`에 넣는 Gravitee 라이브러리가 없음)
 - [ ] 외부 cluster/cache 플러그인 zip 없이 기동함
-- [ ] Phase 2 테스트, integration-tests, `/echo`와 `/llm` 스모크 테스트가 통과함
+- [ ] Phase 2와 Phase 3 테스트, integration-tests, `/echo`와 `/llm` 스모크 테스트가 통과함
 - [ ] 호환 기간에는 Maven Central의 기존 정책 zip(예: `policy-keyless`)이 그대로 동작함
 
 ---
@@ -326,7 +401,7 @@ Phase 2가 끝난 뒤 시작합니다. 그때쯤이면 요청 경로와 기동 �
 | 위험 | 내용 | 대응 |
 |---|---|---|
 | 플러그인 API가 alpha 버전 | `gravitee-gateway-api 7.2.0-alpha.3`에 의존. 1단계에서 upstream을 따라가면 interface가 바뀔 수 있음 | 2단계에서 흡수하면 버전이 고정됨 |
-| local sync는 테스트용 모드 | 코드 주석에 "INTERNAL USE ONLY ... not production ready" | Phase 3의 5번 (파일 기반 로더) |
+| local sync는 테스트용 모드 | 코드 주석에 "INTERNAL USE ONLY ... not production ready" | Phase 4의 5번 (파일 기반 로더) |
 | upstream 버전 상승 (1단계) | 루트 pom의 Gravitee 라이브러리 버전이 바뀌면 `~/.m2`에 그 버전을 다시 빌드해 넣어야 함 (`fresh-clone-build-prompt.md`) | 1단계에서는 upstream을 꼭 필요할 때만 merge |
 | V2 제거와 upstream merge | V2를 깊게 지울수록 merge 충돌이 늘어남 | 1단계에서 부담되면 2단계로 미룸 (upstream 추적을 끊은 뒤에는 이 비용이 없음) |
 | upstream 추적 중단 후 보안 패치 | Vert.x, Netty, Jackson 같은 서드파티 의존성과 흡수한 Gravitee 코드의 수정을 직접 챙겨야 함 | 새 저장소에 처음부터 의존성 자동 업데이트 도구(Renovate 등)를 붙임 |
@@ -340,4 +415,5 @@ Phase 2가 끝난 뒤 시작합니다. 그때쯤이면 요청 경로와 기동 �
 | 2026-11-24 | gateway-home 스크립트 추가 (`2b5d6161444`) |
 | 2026-11-24 | 계획 수립: MVP 기능 (a)(b)(d), 대상은 로컬 Ollama (`43c8fa39031`) |
 | 2026-11-24 | 모듈 구성 문서 `MODULES.md` 추가 (`b844903ddcf`) |
-| 2026-11-24 | 최종 목표(새 Gateway)를 기준으로 계획 재구성. 2단계 결정(upstream 중단, 플러그인 호환 유지 후 단절, 단일 노드, Spring은 추후 결정)과 Phase 5 추가 |
+| 2026-11-24 | 최종 목표(새 Gateway)를 기준으로 계획 재구성. 2단계 결정(upstream 중단, 플러그인 호환 유지 후 단절, 단일 노드, Spring은 추후 결정)과 Phase 5 추가 (지금의 Phase 6) |
+| 2026-11-30 | Phase 2 진행 ([docs/plans/llm-gw](plans/llm-gw/README.md), 7단계 중 6단계 완료). 새 Phase 3(reactor + entrypoint + endpoint 통합 LLM Gateway) 추가, 기존 Phase 3~5를 Phase 4~6으로 미룸 |
