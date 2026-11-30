@@ -27,6 +27,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.gravitee.apim.gateway.tests.sdk.AbstractGatewayTest;
 import io.gravitee.apim.gateway.tests.sdk.annotations.DeployApi;
 import io.gravitee.apim.gateway.tests.sdk.annotations.GatewayTest;
@@ -184,6 +186,31 @@ class LlmOpenAiEndpointConnectorGatewayTest extends AbstractGatewayTest {
 
         assertThat(answer.status()).isEqualTo(200);
         wiremock.verify(postRequestedFor(urlEqualTo("/v1/chat/completions")).withoutHeader("Authorization"));
+    }
+
+    @Test
+    void should_reject_a_path_outside_the_allow_list_without_calling_the_provider(HttpClient httpClient) throws JsonProcessingException {
+        GatewayAnswer answer = exchange(httpClient, HttpMethod.POST, "/llm/v1/files", request ->
+            request.putHeader("Content-Type", "application/json").putHeader("Accept", "application/json").rxSend("{}")
+        );
+
+        assertThat(answer.status()).isEqualTo(404);
+        assertThat(answer.contentType()).isEqualTo("application/json");
+        ObjectMapper json = new ObjectMapper();
+        assertThat(json.readTree(answer.body())).isEqualTo(
+            json.readTree(
+                "{\"error\":{\"message\":\"Path not allowed: POST /v1/files\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":\"path_not_allowed\"}}"
+            )
+        );
+        assertThat(wiremock.getAllServeEvents()).isEmpty();
+    }
+
+    @Test
+    void should_reject_an_allowed_path_called_with_another_method(HttpClient httpClient) {
+        GatewayAnswer answer = send(httpClient, HttpMethod.GET, "/llm/v1/chat/completions", null);
+
+        assertThat(answer.status()).isEqualTo(404);
+        assertThat(wiremock.getAllServeEvents()).isEmpty();
     }
 
     @Test
