@@ -15,6 +15,16 @@
  */
 package io.gravitee.plugin.endpoint.llm.openai;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.gravitee.apim.gateway.tests.sdk.AbstractGatewayTest;
@@ -22,18 +32,34 @@ import io.gravitee.apim.gateway.tests.sdk.annotations.DeployApi;
 import io.gravitee.apim.gateway.tests.sdk.annotations.GatewayTest;
 import io.gravitee.apim.gateway.tests.sdk.connector.EndpointBuilder;
 import io.gravitee.apim.gateway.tests.sdk.connector.EntrypointBuilder;
+import io.gravitee.definition.model.v4.Api;
+import io.gravitee.gateway.reactor.ReactableApi;
 import io.gravitee.plugin.endpoint.EndpointConnectorPlugin;
 import io.gravitee.plugin.entrypoint.EntrypointConnectorPlugin;
 import io.gravitee.plugin.entrypoint.http.proxy.HttpProxyEntrypointConnectorFactory;
+import io.reactivex.rxjava3.core.Single;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.rxjava3.core.http.HttpClient;
+import io.vertx.rxjava3.core.http.HttpClientRequest;
+import io.vertx.rxjava3.core.http.HttpClientResponse;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.ServerSocket;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 @GatewayTest
 @DeployApi("/apis/llm-api.json")
 class LlmOpenAiEndpointConnectorGatewayTest extends AbstractGatewayTest {
+
+    private static final String UNREACHABLE_API_ID = "llm-api-unreachable";
+    private static final String CHAT_REQUEST = "{\"model\":\"m\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}";
+    private static final String CHAT_RESPONSE =
+        "{\"id\":\"chatcmpl-1\",\"object\":\"chat.completion\",\"model\":\"m\"," +
+        "\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":\"stop\"}]," +
+        "\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":1,\"total_tokens\":4}}";
 
     @Override
     public void configureEntrypoints(Map<String, EntrypointConnectorPlugin<?, ?>> entrypoints) {
@@ -45,19 +71,138 @@ class LlmOpenAiEndpointConnectorGatewayTest extends AbstractGatewayTest {
         endpoints.putIfAbsent("llm-openai", EndpointBuilder.build("llm-openai", LlmOpenAiEndpointConnectorFactory.class));
     }
 
+    @Override
+    public void configureApi(ReactableApi<?> api, Class<?> definitionClass) {
+        if (!isV4Api(definitionClass)) {
+            return;
+        }
+        int providerPort = UNREACHABLE_API_ID.equals(api.getId()) ? closedPort() : wiremock.port();
+        updateEndpoints((Api) api.getDefinition(), endpoint ->
+            endpoint.setConfiguration("{\"baseUrl\":\"http://localhost:" + providerPort + "\"}")
+        );
+    }
+
     @Test
-    void should_answer_with_the_stub_body_when_calling_an_api_on_the_llm_openai_endpoint(HttpClient httpClient) {
-        httpClient
-            .rxRequest(HttpMethod.POST, "/llm/v1/chat/completions")
-            .flatMap(request -> request.rxSend("{}"))
-            .flatMap(response -> {
-                assertThat(response.statusCode()).isEqualTo(200);
-                assertThat(response.getHeader("Content-Type")).isEqualTo("application/json");
-                return response.body();
-            })
-            .test()
-            .awaitDone(30, TimeUnit.SECONDS)
-            .assertComplete()
-            .assertValue(body -> body.toString().equals("{\"object\":\"llm-openai.stub\"}"));
+    void should_relay_chat_completion_body_and_return_provider_status_and_body(HttpClient httpClient) {
+        wiremock.stubFor(post("/v1/chat/completions").willReturn(okJson(CHAT_RESPONSE)));
+
+        GatewayAnswer answer = send(httpClient, HttpMethod.POST, "/llm/v1/chat/completions", CHAT_REQUEST);
+
+        assertThat(answer.status()).isEqualTo(200);
+        assertThat(answer.contentType()).isEqualTo("application/json");
+        assertThat(answer.body()).isEqualTo(CHAT_RESPONSE);
+        wiremock.verify(
+            postRequestedFor(urlEqualTo("/v1/chat/completions"))
+                .withHeader("Content-Type", equalTo("application/json"))
+                .withRequestBody(equalToJson(CHAT_REQUEST))
+        );
+    }
+
+    @Test
+    void should_relay_models_request_with_its_query_string(HttpClient httpClient) {
+        wiremock.stubFor(get(urlPathEqualTo("/v1/models")).willReturn(okJson("{\"object\":\"list\",\"data\":[]}")));
+
+        GatewayAnswer answer = send(httpClient, HttpMethod.GET, "/llm/v1/models?limit=1", null);
+
+        assertThat(answer.status()).isEqualTo(200);
+        assertThat(answer.body()).isEqualTo("{\"object\":\"list\",\"data\":[]}");
+        wiremock.verify(getRequestedFor(urlEqualTo("/v1/models?limit=1")));
+    }
+
+    @Test
+    void should_return_provider_error_status_and_body_unchanged(HttpClient httpClient) {
+        String error = "{\"error\":{\"message\":\"model 'nope' not found\",\"type\":\"not_found_error\"}}";
+        wiremock.stubFor(
+            post("/v1/chat/completions").willReturn(
+                aResponse().withStatus(404).withHeader("Content-Type", "application/json").withBody(error)
+            )
+        );
+
+        GatewayAnswer answer = send(httpClient, HttpMethod.POST, "/llm/v1/chat/completions", CHAT_REQUEST);
+
+        assertThat(answer.status()).isEqualTo(404);
+        assertThat(answer.body()).isEqualTo(error);
+    }
+
+    @Test
+    void should_not_forward_client_headers_other_than_content_type_and_accept(HttpClient httpClient) {
+        wiremock.stubFor(post("/v1/chat/completions").willReturn(okJson(CHAT_RESPONSE)));
+
+        GatewayAnswer answer = exchange(httpClient, HttpMethod.POST, "/llm/v1/chat/completions", request ->
+            request
+                .putHeader("Content-Type", "application/json")
+                .putHeader("Accept", "application/json")
+                .putHeader("X-Client-Secret", "do-not-forward")
+                .rxSend(CHAT_REQUEST)
+        );
+
+        assertThat(answer.status()).isEqualTo(200);
+        assertThat(wiremock.findAll(postRequestedFor(urlEqualTo("/v1/chat/completions"))))
+            .singleElement()
+            .satisfies(request -> {
+                assertThat(request.getHeader("Accept")).isEqualTo("application/json");
+                assertThat(request.containsHeader("X-Client-Secret")).isFalse();
+            });
+    }
+
+    @Test
+    void should_return_the_whole_event_stream_when_the_provider_streams(HttpClient httpClient) {
+        String events = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n\n";
+        wiremock.stubFor(
+            post("/v1/chat/completions").willReturn(
+                aResponse().withStatus(200).withHeader("Content-Type", "text/event-stream").withBody(events)
+            )
+        );
+
+        GatewayAnswer answer = send(httpClient, HttpMethod.POST, "/llm/v1/chat/completions", CHAT_REQUEST);
+
+        assertThat(answer.status()).isEqualTo(200);
+        assertThat(answer.contentType()).isEqualTo("text/event-stream");
+        assertThat(answer.body()).isEqualTo(events);
+    }
+
+    @Test
+    @DeployApi("/apis/llm-api-unreachable.json")
+    void should_answer_502_when_the_provider_cannot_be_reached(HttpClient httpClient) {
+        GatewayAnswer answer = send(httpClient, HttpMethod.POST, "/llm-unreachable/v1/chat/completions", CHAT_REQUEST);
+
+        assertThat(answer.status()).isEqualTo(502);
+    }
+
+    private static GatewayAnswer send(HttpClient httpClient, HttpMethod method, String path, String body) {
+        return exchange(httpClient, method, path, request -> {
+            if (body == null) {
+                return request.rxSend();
+            }
+            return request.putHeader("Content-Type", "application/json").rxSend(body);
+        });
+    }
+
+    // Status, header and body are collected in one chain: reading the body later could miss it once the response ended.
+    private static GatewayAnswer exchange(
+        HttpClient httpClient,
+        HttpMethod method,
+        String path,
+        Function<HttpClientRequest, Single<HttpClientResponse>> sender
+    ) {
+        return httpClient
+            .rxRequest(method, path)
+            .flatMap(sender::apply)
+            .flatMap(response ->
+                response.body().map(body -> new GatewayAnswer(response.statusCode(), response.getHeader("Content-Type"), body.toString()))
+            )
+            .timeout(30, TimeUnit.SECONDS)
+            .blockingGet();
+    }
+
+    private record GatewayAnswer(int status, String contentType, String body) {}
+
+    // A port nothing listens on, so that connecting to it is refused straight away.
+    private static int closedPort() {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Unable to find a free local port for the unreachable provider", e);
+        }
     }
 }

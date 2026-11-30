@@ -1,0 +1,29 @@
+{
+  "id": "llm-api-unreachable",
+  "name": "llm-api-unreachable",
+  "gravitee": "4.0.0",
+  "type": "proxy",
+  "listeners": [
+    {
+      "type": "http",
+      "paths": [{ "path": "/llm-unreachable" }],
+      "entrypoints": [{ "type": "http-proxy" }]
+    }
+  ],
+  "endpointGroups": [
+    {
+      "name": "llm-group",
+      "type": "llm-openai",
+      "endpoints": [
+        {
+          "name": "provider",
+          "type": "llm-openai",
+          "weight": 1,
+          "inheritConfiguration": false,
+          "configuration": { "baseUrl": "http://localhost:1" }
+        }
+      ]
+    }
+  ],
+  "analytics": { "enabled": false }
+}

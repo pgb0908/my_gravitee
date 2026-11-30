@@ -78,7 +78,18 @@ class LlmOpenAiEndpointConnectorFactoryTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = { "", "  ", "not-json", "{\"unknown\":\"value\"}", "{\"baseUrl\":\"\"}", "{\"baseUrl\":\"  \"}" })
+    @ValueSource(
+        strings = {
+            "",
+            "  ",
+            "not-json",
+            "{\"unknown\":\"value\"}",
+            "{\"baseUrl\":\"\"}",
+            "{\"baseUrl\":\"  \"}",
+            "{\"baseUrl\":\"not a url\"}",
+            "{\"baseUrl\":\"ftp://127.0.0.1\"}",
+        }
+    )
     void should_not_create_connector_when_configuration_is_invalid(String configuration) {
         assertThat(cut.createConnector(deploymentContext, configuration, null)).isNull();
     }

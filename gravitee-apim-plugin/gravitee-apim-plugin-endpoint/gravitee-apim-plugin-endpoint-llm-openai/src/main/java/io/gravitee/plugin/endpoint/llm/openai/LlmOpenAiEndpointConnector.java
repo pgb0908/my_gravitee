@@ -17,26 +17,44 @@ package io.gravitee.plugin.endpoint.llm.openai;
 
 import io.gravitee.gateway.api.buffer.Buffer;
 import io.gravitee.gateway.reactive.api.ConnectorMode;
+import io.gravitee.gateway.reactive.api.ExecutionFailure;
 import io.gravitee.gateway.reactive.api.connector.endpoint.sync.HttpEndpointSyncConnector;
 import io.gravitee.gateway.reactive.api.context.http.HttpExecutionContext;
+import io.gravitee.gateway.reactive.api.context.http.HttpRequest;
+import io.gravitee.gateway.reactive.api.context.http.HttpResponse;
 import io.gravitee.plugin.endpoint.llm.openai.configuration.LlmOpenAiEndpointConnectorConfiguration;
+import io.gravitee.plugin.endpoint.llm.openai.provider.ProviderAddress;
+import io.gravitee.plugin.endpoint.llm.openai.provider.ProviderAnswer;
+import io.gravitee.plugin.endpoint.llm.openai.provider.ProviderCall;
+import io.gravitee.plugin.endpoint.llm.openai.provider.ProviderClient;
 import io.reactivex.rxjava3.core.Completable;
+import io.reactivex.rxjava3.core.Flowable;
+import io.vertx.core.http.HttpMethod;
+import io.vertx.rxjava3.core.Vertx;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import lombok.CustomLog;
 
+@CustomLog
 public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
 
     static final Set<ConnectorMode> SUPPORTED_MODES = Set.of(ConnectorMode.REQUEST_RESPONSE);
+    static final String PROVIDER_UNREACHABLE_KEY = "LLM_PROVIDER_UNREACHABLE";
     private static final String ENDPOINT_ID = "llm-openai";
-    // Placeholder answer until the connector relays to the provider.
-    private static final String STUB_BODY = "{\"object\":\"llm-openai.stub\"}";
+    private static final String CONTENT_TYPE = "Content-Type";
+    private static final List<String> FORWARDED_REQUEST_HEADERS = List.of(CONTENT_TYPE, "Accept");
 
     final LlmOpenAiEndpointConnectorConfiguration configuration;
+    private final ProviderClient providerClient;
 
     public LlmOpenAiEndpointConnector(LlmOpenAiEndpointConnectorConfiguration configuration) {
         if (configuration.getBaseUrl() == null || configuration.getBaseUrl().isBlank()) {
             throw new IllegalArgumentException("baseUrl cannot be null or empty");
         }
         this.configuration = configuration;
+        this.providerClient = new ProviderClient(ProviderAddress.parse(configuration.getBaseUrl()));
     }
 
     @Override
@@ -51,10 +69,55 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
 
     @Override
     public Completable connect(HttpExecutionContext ctx) {
-        return Completable.fromRunnable(() -> {
-            ctx.response().status(200);
-            ctx.response().headers().set("Content-Type", "application/json");
-            ctx.response().body(Buffer.buffer(STUB_BODY));
+        return ctx
+            .request()
+            .bodyOrEmpty()
+            .flatMap(body -> providerClient.send(ctx.getComponent(Vertx.class), providerCall(ctx.request(), body)))
+            .doOnSuccess(answer -> writeResponse(ctx.response(), answer))
+            .ignoreElement()
+            .onErrorResumeNext(error -> {
+                ctx.withLogger(log).warn("Unable to reach the LLM provider at {}", configuration.getBaseUrl(), error);
+                return ctx.interruptWith(
+                    new ExecutionFailure(502).key(PROVIDER_UNREACHABLE_KEY).message("The LLM provider could not be reached").cause(error)
+                );
+            });
+    }
+
+    @Override
+    protected void doStop() {
+        providerClient
+            .close()
+            .subscribe(
+                () -> {},
+                error -> log.warn("Unable to close the HTTP client of the llm-openai endpoint for {}", configuration.getBaseUrl(), error)
+            );
+    }
+
+    private static ProviderCall providerCall(HttpRequest request, Buffer body) {
+        final Map<String, String> headers = new LinkedHashMap<>();
+        FORWARDED_REQUEST_HEADERS.forEach(name -> {
+            final String value = request.headers().get(name);
+            if (value != null) {
+                headers.put(name, value);
+            }
         });
+        return new ProviderCall(HttpMethod.valueOf(request.method().name()), pathAndQuery(request), headers, body.getBytes());
+    }
+
+    private static String pathAndQuery(HttpRequest request) {
+        final String path = request.pathInfo() == null || request.pathInfo().isEmpty() ? "/" : request.pathInfo();
+        final String uri = request.uri();
+        final int queryStart = uri.indexOf('?');
+        return queryStart < 0 ? path : path + uri.substring(queryStart);
+    }
+
+    private static void writeResponse(HttpResponse response, ProviderAnswer answer) {
+        response.status(answer.status());
+        if (answer.contentType() != null) {
+            response.headers().set(CONTENT_TYPE, answer.contentType());
+        }
+        // body() is ignored on a response the gateway treats as streaming (an event stream without Content-Length),
+        // chunks() is honoured either way.
+        response.chunks(Flowable.just(Buffer.buffer(answer.body())));
     }
 }
