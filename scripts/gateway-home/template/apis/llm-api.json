@@ -1,0 +1,12 @@
+{
+  "apiEvent": {
+    "id": "evt-llm-api",
+    "type": "PUBLISH_API",
+    "payload": "{\"id\": \"llm-api\", \"name\": \"llm-api\", \"environmentId\": \"DEFAULT\", \"definitionVersion\": \"4.0.0\", \"type\": \"PROXY\", \"lifecycleState\": \"STARTED\", \"definition\": \"{\\\"id\\\": \\\"llm-api\\\", \\\"name\\\": \\\"llm-api\\\", \\\"apiVersion\\\": \\\"1.0\\\", \\\"definitionVersion\\\": \\\"4.0.0\\\", \\\"type\\\": \\\"proxy\\\", \\\"listeners\\\": [{\\\"type\\\": \\\"http\\\", \\\"paths\\\": [{\\\"path\\\": \\\"/llm\\\"}], \\\"entrypoints\\\": [{\\\"type\\\": \\\"http-proxy\\\"}]}], \\\"endpointGroups\\\": [{\\\"name\\\": \\\"llm-group\\\", \\\"type\\\": \\\"llm-openai\\\", \\\"endpoints\\\": [{\\\"name\\\": \\\"provider\\\", \\\"type\\\": \\\"llm-openai\\\", \\\"weight\\\": 1, \\\"inheritConfiguration\\\": false, \\\"configuration\\\": {\\\"baseUrl\\\": \\\"http://127.0.0.1:11434\\\"}}]}], \\\"plans\\\": [{\\\"id\\\": \\\"keyless-plan\\\", \\\"name\\\": \\\"Keyless\\\", \\\"mode\\\": \\\"standard\\\", \\\"status\\\": \\\"published\\\", \\\"security\\\": {\\\"type\\\": \\\"key-less\\\"}, \\\"flows\\\": []}], \\\"flows\\\": [], \\\"analytics\\\": {\\\"enabled\\\": false}}\"}",
+    "properties": {
+      "api_id": "llm-api",
+      "deployment_number": "1"
+    },
+    "createdAt": 1732400000000
+  }
+}
