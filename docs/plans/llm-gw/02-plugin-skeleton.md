@@ -126,11 +126,11 @@ RED 단계에서 Gateway 테스트는 **503**으로 실패했습니다. factory�
 | `<모듈>/src/main/assembly/plugin-assembly.xml` | zip 구성: 플러그인 jar + `schemas/`. http-proxy 것에서 `images/` 항목만 뺌 |
 | `<모듈>/src/main/resources/plugin.properties` | `id=llm-openai`, `type=endpoint-connector`, `class=...LlmOpenAiEndpointConnectorFactory` |
 | `<모듈>/src/main/resources/schemas/schema-form.json` | endpoint `configuration`의 스키마. `baseUrl`(필수, EL 지원) |
-| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``configuration/LlmOpenAiEndpointConnectorConfiguration.java` | 설정 클래스. `baseUrl` 필드 하나. `@ConfigurationEvaluator`로 Evaluator 생성 |
-| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorFactory.java` | `HttpEndpointSyncConnectorFactory` 구현. 설정 JSON을 읽고 Evaluator로 EL을 치환해 connector를 만듦. 설정이 잘못되면 ERROR 로그를 남기고 `null` |
-| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnector.java` | `HttpEndpointSyncConnector` 상속. `id()` = `llm-openai`, `REQUEST_RESPONSE` 모드. 생성자에서 `baseUrl`이 비었으면 거절. `connect()`는 고정 응답(200, `{"object":"llm-openai.stub"}`) |
-| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorFactoryTest.java` | factory 단위 테스트 9개 |
-| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorGatewayTest.java` | tests-sdk로 Gateway를 띄워 `/llm` 요청이 고정 응답을 받는지 확인 |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/configuration/LlmOpenAiEndpointConnectorConfiguration.java` | 설정 클래스. `baseUrl` 필드 하나. `@ConfigurationEvaluator`로 Evaluator 생성 |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnectorFactory.java` | `HttpEndpointSyncConnectorFactory` 구현. 설정 JSON을 읽고 Evaluator로 EL을 치환해 connector를 만듦. 설정이 잘못되면 ERROR 로그를 남기고 `null` |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnector.java` | `HttpEndpointSyncConnector` 상속. `id()` = `llm-openai`, `REQUEST_RESPONSE` 모드. 생성자에서 `baseUrl`이 비었으면 거절. `connect()`는 고정 응답(200, `{"object":"llm-openai.stub"}`) |
+| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnectorFactoryTest.java` | factory 단위 테스트 9개 |
+| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnectorGatewayTest.java` | tests-sdk로 Gateway를 띄워 `/llm` 요청이 고정 응답을 받는지 확인 |
 | `<모듈>/src/test/resources/apis/llm-api.json` | 테스트용 API 정의(경로 `/llm`, endpoint `llm-openai`) |
 
 **기존 파일 수정**

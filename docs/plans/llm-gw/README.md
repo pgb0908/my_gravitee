@@ -23,7 +23,7 @@
 | 2 | [02-plugin-skeleton.md](02-plugin-skeleton.md) | `llm-openai` 모듈 뼈대. 고정 응답만 돌려줌 | zip 로딩 → config 주입 → `connect()` 호출 | 완료 (2026-11-30) |
 | 3 | [03-relay.md](03-relay.md) | provider로 요청 중계 | 요청 body와 응답 상태·body가 그대로 오가는지 | 완료 (2026-11-30) |
 | 4 | [04-auth-injection.md](04-auth-injection.md) | (a) provider 인증 주입 | 클라이언트 `Authorization`이 지워지고 provider 키가 붙는지 | 완료 (2026-11-30) |
-| 5 | [05-path-allowlist.md](05-path-allowlist.md) | (b) 경로 허용 목록 | 허용 밖 경로가 provider 호출 없이 거절되는지 | 대기 |
+| 5 | [05-path-allowlist.md](05-path-allowlist.md) | (b) 경로 허용 목록 | 허용 밖 경로가 provider 호출 없이 거절되는지 | 완료 (2026-11-30) |
 | 6 | [06-usage-logging.md](06-usage-logging.md) | (d) 사용량 로그 | 토큰 수와 모델이 로그에 남고, 실패해도 응답은 그대로인지 | 대기 |
 | 7 | [07-wrap-up.md](07-wrap-up.md) | 문서, 스모크 테스트 정리 | PLAN.md Phase 2 완료 기준 | 대기 |
 

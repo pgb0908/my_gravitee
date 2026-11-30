@@ -94,14 +94,14 @@ Ollama는 `Authorization`을 확인하지 않아서 이 기능을 Ollama로는 �
 
 | 파일 | 변경 | 내용 |
 |---|---|---|
-| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``configuration/LlmOpenAiEndpointConnectorSharedConfiguration.java` | 추가 | shared 설정 클래스. `@Secret apiKey` 하나. `@ConfigurationEvaluator`로 Evaluator 생성 |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/configuration/LlmOpenAiEndpointConnectorSharedConfiguration.java` | 추가 | shared 설정 클래스. `@Secret apiKey` 하나. `@ConfigurationEvaluator`로 Evaluator 생성 |
 | `<모듈>/src/main/resources/schemas/sharedConfiguration/schema-form.json` | 추가 | `sharedConfiguration`의 스키마. `apiKey`(선택, EL 지원) |
-| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorFactory.java` | 수정 | `sharedConfiguration` 문자열을 shared 설정 클래스로 읽고 Evaluator로 치환해 connector에 넘김 |
-| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnector.java` | 수정 | 생성자가 shared 설정을 받음. `providerCall()`이 `apiKey`가 있으면 `Authorization: Bearer <apiKey>`를 붙임. 클라이언트 `Authorization`을 넘기지 않는 이유를 주석으로 남김 |
-| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/``provider/ProviderCall.java` | 수정 | `toString()` 재정의. 메서드와 경로만 출력하고 헤더(키)와 body(프롬프트)는 뺌 |
-| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorFactoryTest.java` | 수정 | shared 설정 테스트 3개 추가(키가 들어감 / 없으면 `null` / 잘못되면 connector를 만들지 않음, 2가지 입력) |
-| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/``LlmOpenAiEndpointConnectorGatewayTest.java` | 수정 | 키 주입 테스트, 키 없을 때 `Authorization` 미전달 테스트 추가 |
-| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/``provider/ProviderCallTest.java` | 추가 | `toString()`에 키와 프롬프트가 없는지 확인 |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnectorFactory.java` | 수정 | `sharedConfiguration` 문자열을 shared 설정 클래스로 읽고 Evaluator로 치환해 connector에 넘김 |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnector.java` | 수정 | 생성자가 shared 설정을 받음. `providerCall()`이 `apiKey`가 있으면 `Authorization: Bearer <apiKey>`를 붙임. 클라이언트 `Authorization`을 넘기지 않는 이유를 주석으로 남김 |
+| `<모듈>/src/main/java/io/gravitee/plugin/endpoint/llm/openai/provider/ProviderCall.java` | 수정 | `toString()` 재정의. 메서드와 경로만 출력하고 헤더(키)와 body(프롬프트)는 뺌 |
+| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnectorFactoryTest.java` | 수정 | shared 설정 테스트 3개 추가(키가 들어감 / 없으면 `null` / 잘못되면 connector를 만들지 않음, 2가지 입력) |
+| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnectorGatewayTest.java` | 수정 | 키 주입 테스트, 키 없을 때 `Authorization` 미전달 테스트 추가 |
+| `<모듈>/src/test/java/io/gravitee/plugin/endpoint/llm/openai/provider/ProviderCallTest.java` | 추가 | `toString()`에 키와 프롬프트가 없는지 확인 |
 | `<모듈>/src/test/resources/apis/llm-api-with-key.json` | 추가 | 키를 설정한 테스트용 API(경로 `/llm-keyed`, 그룹 `sharedConfiguration.apiKey` = `sk-test`, `inheritConfiguration: true`) |
 
 템플릿 `llm-api.json`은 바꾸지 않았습니다(키 없음). 저장소 밖에서는 `gateway-home/plugins/`의 zip을 바꿨고, `gateway-home/apis/llm-api.json`에 임시로 키를 넣었다가 원래대로 되돌렸습니다.
