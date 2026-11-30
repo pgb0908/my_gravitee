@@ -27,6 +27,73 @@ python3 -m http.server 8081 --bind 127.0.0.1   # 다른 터미널에서 테스�
 curl -i http://localhost:8082/echo/             # Gateway를 거쳐 백엔드 응답이 오면 성공
 ```
 
+## LLM API (`/llm`)
+
+`llm-api.json`은 `/llm`으로 들어온 OpenAI 형식 요청을 `llm-openai` endpoint 플러그인으로 provider에 보냅니다. 기본 provider는 로컬 Ollama(`http://127.0.0.1:11434`)입니다. Ollama 설치와 호출 방법은 [docs/plans/llm-gw/ollama.md](../../docs/plans/llm-gw/ollama.md)를 보세요.
+
+```bash
+curl -s http://localhost:8082/llm/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen2.5:0.5b","messages":[{"role":"user","content":"hi"}]}'
+curl -s http://localhost:8082/llm/v1/models
+```
+
+| 동작 | 내용 |
+|---|---|
+| 허용 경로 | `POST /v1/chat/completions`, `GET /v1/models`만 provider로 보냅니다. 경로와 메서드가 정확히 같아야 합니다(끝의 `/`, 대소문자 차이도 거절) |
+| 거절 | 그 밖의 요청은 provider를 호출하지 않고 `404`와 OpenAI 형식 오류로 답합니다. `{"error":{"message":"Path not allowed: POST /v1/files","type":"invalid_request_error","param":null,"code":"path_not_allowed"}}`. 클라이언트가 `Accept` 헤더를 보내지 않으면 같은 내용이 `text/plain`으로 갑니다 |
+| 전달 헤더 | provider로는 클라이언트의 `Content-Type`, `Accept`만 보냅니다. 클라이언트의 `Authorization`은 보내지 않습니다 |
+| 인증 | `apiKey`를 설정하면 `Authorization: Bearer <apiKey>`를 붙입니다 |
+| 사용량 로그 | JSON 응답에 `model`과 `usage`가 있으면 `logs/gravitee.log`에 INFO 한 줄을 남깁니다. `llm.usage api=llm-api model=qwen2.5:0.5b prompt_tokens=30 completion_tokens=10 total_tokens=40` |
+| provider 연결 실패 | `502` (`The LLM provider could not be reached`) |
+| 스트리밍 | `"stream": true`도 동작하지만, 생성이 끝난 뒤 한꺼번에 전달됩니다. 사용량 로그는 남지 않습니다 |
+
+설정 항목은 다음과 같습니다.
+
+| 위치 | 항목 | 설명 |
+|---|---|---|
+| endpoint `configuration` | `baseUrl` (필수) | provider 주소. `/v1`은 붙이지 않습니다. 예: `http://127.0.0.1:11434`, `https://api.openai.com` |
+| endpoint group `sharedConfiguration` | `apiKey` (선택) | provider 키. endpoint에 `"inheritConfiguration": true`가 있어야 그룹 설정이 쓰입니다 |
+
+```json
+"endpointGroups": [{
+  "name": "llm-group",
+  "type": "llm-openai",
+  "sharedConfiguration": { "apiKey": "sk-..." },
+  "endpoints": [{
+    "name": "provider",
+    "type": "llm-openai",
+    "inheritConfiguration": true,
+    "configuration": { "baseUrl": "https://api.openai.com" }
+  }]
+}]
+```
+
+실제 `apiKey`는 지금 `apis/*.json`에 평문으로 들어갑니다. 키를 넣은 파일은 커밋하지 마세요. 템플릿 `llm-api.json`에는 키가 없습니다.
+
+## 스모크 테스트
+
+Gateway, echo 백엔드, Ollama가 떠 있는 상태에서 실행합니다. 확인마다 `PASS`/`FAIL` 한 줄을 출력하고, 하나라도 실패하면 exit 1로 끝납니다.
+
+```bash
+scripts/gateway-home/smoke.sh
+GATEWAY_URL=http://localhost:28082 scripts/gateway-home/smoke.sh   # 포트를 바꿨을 때
+```
+
+| 확인 | 기대 |
+|---|---|
+| `GET /echo/` | 200 |
+| `GET /llm/v1/models` | 200, `"object":"list"` |
+| `POST /llm/v1/chat/completions` | 200, `"choices"` |
+| 사용량 로그 | 위 요청 뒤 `logs/gravitee.log`에 `llm.usage` 줄이 늘어남 |
+| `POST /llm/v1/files` | 404, `"code":"path_not_allowed"` |
+
+| 변수 | 기본값 | 설명 |
+|---|---|---|
+| `GATEWAY_URL` | `http://localhost:8082` | Gateway 주소 |
+| `GATEWAY_HOME` | 저장소 옆 `../gateway-home` | 사용량 로그를 읽을 home |
+| `LLM_MODEL` | `qwen2.5:0.5b` | provider가 가진 모델 |
+
 ## 환경 변수
 
 | 변수 | 기본값 | 설명 |
@@ -50,13 +117,14 @@ standalone bootstrap과 container, 그리고 아래 플러그인 모듈과 그 �
 |---|---|
 | `bin/gravitee` | 템플릿에서 매번 복사 (Gravitee 원본 실행 스크립트) |
 | `config/gravitee.yml`, `config/logback.xml` | **없을 때만** 템플릿에서 복사. 직접 고친 설정은 유지됨 |
-| `apis/` | **비어 있을 때만** `echo-api.json`을 복사. 직접 만든 API 정의는 유지됨 |
+| `apis/` | **비어 있을 때만** 템플릿의 `echo-api.json`, `llm-api.json`을 복사. 직접 만든 API 정의는 유지됨 |
 | `lib/` | 매번 비우고 다시 채움: bootstrap과 container jar, container의 런타임 의존성 |
 | `plugins/` | 매번 비우고 다시 채움 (아래 표) |
 
 | 플러그인 | 출처 | 왜 필요한가 |
 |---|---|---|
 | `entrypoint-http-proxy`, `endpoint-http-proxy` | 이 저장소 빌드 | V4 HTTP 프록시 |
+| `endpoint-llm-openai` | 이 저장소 빌드 | `/llm` API의 provider 연결 (OpenAI 호환) |
 | `repository-noop` | 이 저장소 빌드 | DB 없이 실행 (`type: none`) |
 | `gateway-services-sync` | 이 저장소 빌드 | local sync가 이 플러그인 안에 있음 |
 | `node-cluster-plugin-standalone`, `node-cache-plugin-standalone` | `~/.m2` (루트 pom의 `gravitee-node.version`) | 없으면 `NoClusterManagerException`으로 기동 실패 |
@@ -76,7 +144,7 @@ gateway-home/
 │   ├── gravitee.yml      포트 8082, 저장소 type: none, local sync 켜기, 리포터·heartbeat·metrics 끄기
 │   └── logback.xml
 ├── lib/                  classpath (jar 약 250개)
-├── plugins/              플러그인 zip 7개
+├── plugins/              플러그인 zip 8개
 ├── apis/                 local sync가 읽는 API 정의
 └── logs/                 gravitee.log
 ```
@@ -115,10 +183,13 @@ local sync는 API 정의를 그대로 읽지 않습니다. Management API가 DB�
 ```
 scripts/gateway-home/
 ├── gateway-home.sh
+├── smoke.sh                    실행 중인 Gateway에 대한 스모크 테스트
 ├── README.md
 └── template/
     ├── bin/gravitee            master의 gravitee-apim-distribution-standalone-gateway에서 복사 (수정 없음)
     ├── config/logback.xml      위와 같음 (라이선스 헤더만 이 저장소 형식으로 바꿈)
     ├── config/gravitee.yml     최소 구성용으로 새로 작성
-    └── apis/echo-api.json      테스트용 V4 프록시 API
+    └── apis/
+        ├── echo-api.json       테스트용 V4 프록시 API (`/echo`)
+        └── llm-api.json        LLM API (`/llm`, Ollama, 키 없음)
 ```
