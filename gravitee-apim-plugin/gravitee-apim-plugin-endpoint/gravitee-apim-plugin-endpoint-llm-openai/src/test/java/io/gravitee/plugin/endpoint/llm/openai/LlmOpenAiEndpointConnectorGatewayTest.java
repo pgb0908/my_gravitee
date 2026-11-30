@@ -27,6 +27,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.gravitee.apim.gateway.tests.sdk.AbstractGatewayTest;
@@ -47,10 +51,14 @@ import io.vertx.rxjava3.core.http.HttpClientResponse;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 @GatewayTest
 @DeployApi("/apis/llm-api.json")
@@ -62,6 +70,26 @@ class LlmOpenAiEndpointConnectorGatewayTest extends AbstractGatewayTest {
         "{\"id\":\"chatcmpl-1\",\"object\":\"chat.completion\",\"model\":\"m\"," +
         "\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":\"stop\"}]," +
         "\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":1,\"total_tokens\":4}}";
+
+    private final Logger connectorLogger = (Logger) LoggerFactory.getLogger(LlmOpenAiEndpointConnector.class);
+    private ListAppender<ILoggingEvent> connectorLogs;
+    private Level connectorLoggerLevel;
+
+    @BeforeEach
+    void capture_connector_logs() {
+        connectorLoggerLevel = connectorLogger.getLevel();
+        connectorLogger.setLevel(Level.INFO);
+        // A new appender per test: the gateway test SDK keeps one test instance for the whole class.
+        connectorLogs = new ListAppender<>();
+        connectorLogs.start();
+        connectorLogger.addAppender(connectorLogs);
+    }
+
+    @AfterEach
+    void release_connector_logs() {
+        connectorLogger.detachAppender(connectorLogs);
+        connectorLogger.setLevel(connectorLoggerLevel);
+    }
 
     @Override
     public void configureEntrypoints(Map<String, EntrypointConnectorPlugin<?, ?>> entrypoints) {
@@ -214,11 +242,48 @@ class LlmOpenAiEndpointConnectorGatewayTest extends AbstractGatewayTest {
     }
 
     @Test
+    void should_log_the_model_and_token_usage_of_a_chat_completion(HttpClient httpClient) {
+        wiremock.stubFor(post("/v1/chat/completions").willReturn(okJson(CHAT_RESPONSE)));
+
+        GatewayAnswer answer = send(httpClient, HttpMethod.POST, "/llm/v1/chat/completions", CHAT_REQUEST);
+
+        assertThat(answer.body()).isEqualTo(CHAT_RESPONSE);
+        assertThat(usageLines()).containsExactly("llm.usage api=llm-api model=m prompt_tokens=3 completion_tokens=1 total_tokens=4");
+    }
+
+    @Test
+    void should_relay_a_response_without_usage_unchanged_and_log_no_usage(HttpClient httpClient) {
+        wiremock.stubFor(get("/v1/models").willReturn(okJson("{\"object\":\"list\",\"data\":[]}")));
+        wiremock.stubFor(
+            post("/v1/chat/completions").willReturn(
+                aResponse().withStatus(500).withHeader("Content-Type", "application/json").withBody("internal error, not json")
+            )
+        );
+
+        GatewayAnswer models = send(httpClient, HttpMethod.GET, "/llm/v1/models", null);
+        GatewayAnswer failure = send(httpClient, HttpMethod.POST, "/llm/v1/chat/completions", CHAT_REQUEST);
+
+        assertThat(models.status()).isEqualTo(200);
+        assertThat(models.body()).isEqualTo("{\"object\":\"list\",\"data\":[]}");
+        assertThat(failure.status()).isEqualTo(500);
+        assertThat(failure.body()).isEqualTo("internal error, not json");
+        assertThat(usageLines()).isEmpty();
+    }
+
+    @Test
     @DeployApi("/apis/llm-api-unreachable.json")
     void should_answer_502_when_the_provider_cannot_be_reached(HttpClient httpClient) {
         GatewayAnswer answer = send(httpClient, HttpMethod.POST, "/llm-unreachable/v1/chat/completions", CHAT_REQUEST);
 
         assertThat(answer.status()).isEqualTo(502);
+    }
+
+    private List<String> usageLines() {
+        return connectorLogs.list
+            .stream()
+            .map(ILoggingEvent::getFormattedMessage)
+            .filter(line -> line.startsWith("llm.usage"))
+            .toList();
     }
 
     private static GatewayAnswer send(HttpClient httpClient, HttpMethod method, String path, String body) {

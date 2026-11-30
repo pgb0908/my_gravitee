@@ -19,6 +19,7 @@ import io.gravitee.gateway.api.buffer.Buffer;
 import io.gravitee.gateway.reactive.api.ConnectorMode;
 import io.gravitee.gateway.reactive.api.ExecutionFailure;
 import io.gravitee.gateway.reactive.api.connector.endpoint.sync.HttpEndpointSyncConnector;
+import io.gravitee.gateway.reactive.api.context.ContextAttributes;
 import io.gravitee.gateway.reactive.api.context.http.HttpExecutionContext;
 import io.gravitee.gateway.reactive.api.context.http.HttpRequest;
 import io.gravitee.gateway.reactive.api.context.http.HttpResponse;
@@ -95,7 +96,10 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
             .flatMap(body ->
                 providerClient.send(ctx.getComponent(Vertx.class), providerCall(ctx.request(), body, sharedConfiguration.getApiKey()))
             )
-            .doOnSuccess(answer -> writeResponse(ctx.response(), answer))
+            .doOnSuccess(answer -> {
+                writeResponse(ctx.response(), answer);
+                logUsage(ctx, answer);
+            })
             .ignoreElement()
             .onErrorResumeNext(error -> {
                 ctx.withLogger(log).warn("Unable to reach the LLM provider at {}", configuration.getBaseUrl(), error);
@@ -139,6 +143,21 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
         final String uri = request.uri();
         final int queryStart = uri.indexOf('?');
         return queryStart < 0 ? path(request) : path(request) + uri.substring(queryStart);
+    }
+
+    private static void logUsage(HttpExecutionContext ctx, ProviderAnswer answer) {
+        Usage.from(answer.contentType(), answer.body()).ifPresent(usage ->
+            ctx
+                .withLogger(log)
+                .info(
+                    "llm.usage api={} model={} prompt_tokens={} completion_tokens={} total_tokens={}",
+                    ctx.<String>getAttribute(ContextAttributes.ATTR_API),
+                    usage.model(),
+                    usage.promptTokens(),
+                    usage.completionTokens(),
+                    usage.totalTokens()
+                )
+        );
     }
 
     private static void writeResponse(HttpResponse response, ProviderAnswer answer) {
