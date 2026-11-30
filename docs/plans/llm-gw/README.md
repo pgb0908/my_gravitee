@@ -24,7 +24,7 @@
 | 3 | [03-relay.md](03-relay.md) | provider로 요청 중계 | 요청 body와 응답 상태·body가 그대로 오가는지 | 완료 (2026-11-30) |
 | 4 | [04-auth-injection.md](04-auth-injection.md) | (a) provider 인증 주입 | 클라이언트 `Authorization`이 지워지고 provider 키가 붙는지 | 완료 (2026-11-30) |
 | 5 | [05-path-allowlist.md](05-path-allowlist.md) | (b) 경로 허용 목록 | 허용 밖 경로가 provider 호출 없이 거절되는지 | 완료 (2026-11-30) |
-| 6 | [06-usage-logging.md](06-usage-logging.md) | (d) 사용량 로그 | 토큰 수와 모델이 로그에 남고, 실패해도 응답은 그대로인지 | 대기 |
+| 6 | [06-usage-logging.md](06-usage-logging.md) | (d) 사용량 로그 | 토큰 수와 모델이 로그에 남고, 실패해도 응답은 그대로인지 | 완료 (2026-11-30) |
 | 7 | [07-wrap-up.md](07-wrap-up.md) | 문서, 스모크 테스트 정리 | PLAN.md Phase 2 완료 기준 | 대기 |
 
 단계를 끝낼 때마다 이 표의 상태를 바꿉니다.
@@ -72,7 +72,7 @@ apis/llm-api.json의 endpoint configuration / sharedConfiguration (JSON)
 
 ## 이번 계획에서 하지 않는 것 (백로그)
 
-PLAN.md Phase 4로 넘깁니다. 필요해지면 이 폴더에 단계 문서를 추가합니다.
+PLAN.md Phase 5로 넘깁니다. 필요해지면 이 폴더에 단계 문서를 추가합니다.
 
 - 진짜 스트리밍(`"stream": true`, SSE) 중계와 스트림 중 사용량 집계. 3단계 이후 스트리밍 요청은 동작하지만, 생성이 끝난 뒤 한꺼번에 전달됨
 - provider 타임아웃 설정(3단계에서 미룸), 재시도, 장애 시 다른 provider로 넘기기
