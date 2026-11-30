@@ -37,7 +37,7 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 | Phase | 어디서 | 목적 | 상태 |
 |---|---|---|---|
 | 1 | 이 저장소 | V4 요청 경로와 endpoint connector 계약 이해 | 진행 중 |
-| 2 | 이 저장소 | `llm-openai` endpoint 플러그인 MVP. 이후 단계의 **회귀 테스트 안전망**도 함께 만듦 | 진행 중 ([docs/plans/llm-gw](plans/llm-gw/README.md)) |
+| 2 | 이 저장소 | `llm-openai` endpoint 플러그인 MVP. 이후 단계의 **회귀 테스트 안전망**도 함께 만듦 | 완료 (2026-11-30, [docs/plans/llm-gw](plans/llm-gw/README.md)) |
 | 3 | 이 저장소 | `LLM_PROXY` 타입 API를 맡는 **reactor, entrypoint 플러그인**을 더해 endpoint와 함께 통합 LLM Gateway로 동작시킴 | 대기 (Phase 2 이후) |
 | 4 | 이 저장소 | 쓰지 않는 기능을 걷어내 재구성할 범위를 줄임 | 대기 |
 | 5 | 어디서든 | LLM 기능 확장 (스트리밍, 라우팅 등) | 백로그 |
@@ -176,8 +176,8 @@ client ──▶        │ [entrypoint: llm-proxy] ──▶ plan / flow / poli
 
 ### 준비
 
-- [ ] Ollama를 설치하고 작은 모델 하나를 받습니다(예: `ollama pull qwen2.5:0.5b`).
-- [ ] `curl http://localhost:11434/v1/chat/completions`가 응답하는지 확인합니다.
+- [x] Ollama를 설치하고 작은 모델 하나를 받습니다(예: `ollama pull qwen2.5:0.5b`).
+- [x] `curl http://localhost:11434/v1/chat/completions`가 응답하는지 확인합니다.
 
 ### 모듈
 
@@ -192,7 +192,7 @@ client ──▶        │ [entrypoint: llm-proxy] ──▶ plan / flow / poli
 | 중계 | 요청을 provider base URL + 경로로 보내고, 응답의 상태와 body를 그대로 돌려줌 | `baseUrl: http://localhost:11434` |
 | (a) 인증 주입 | 클라이언트가 보낸 `Authorization`을 지우고 `Bearer <provider key>`를 붙임. 키는 설정이나 환경 변수에서 읽음 | `apiKey: ${OPENAI_API_KEY}` |
 | (b) 경로 고정 | 허용한 경로만 보냄 (`POST /v1/chat/completions`, `GET /v1/models`). 나머지는 OpenAI 오류 형식(`{"error": {...}}`)으로 거절 | 허용 목록은 코드 상수로 시작 |
-| (d) 사용량 기록 | 응답 JSON의 `usage.prompt_tokens`, `completion_tokens`, `total_tokens`와 `model`을 기록 | 기록 위치는 Phase 1에서 정함 |
+| (d) 사용량 기록 | 응답 JSON의 `usage.prompt_tokens`, `completion_tokens`, `total_tokens`와 `model`을 기록 | Gateway 로그(`gravitee.log`)에 INFO 한 줄 |
 
 Ollama는 `Authorization` 헤더를 확인하지 않습니다. 그래서 (a)는 Ollama로는 검증되지 않고, WireMock 테스트로 검증합니다.
 
@@ -210,16 +210,31 @@ Ollama는 `Authorization` 헤더를 확인하지 않습니다. 그래서 (a)는 
 
 ### gateway-home 반영
 
-- [ ] `scripts/gateway-home/gateway-home.sh`의 `repo_plugins`에 새 모듈을 추가함
-- [ ] `scripts/gateway-home/template/apis/`에 LLM API 예제(`llm-api.json`, 경로 `/llm`)를 추가함
-- [ ] `scripts/gateway-home/README.md`를 갱신함
+- [x] `scripts/gateway-home/gateway-home.sh`의 `repo_plugins`에 새 모듈을 추가함
+- [x] `scripts/gateway-home/template/apis/`에 LLM API 예제(`llm-api.json`, 경로 `/llm`)를 추가함
+- [x] `scripts/gateway-home/README.md`를 갱신함
+- [x] 스모크 테스트 스크립트 `scripts/gateway-home/smoke.sh`를 추가함 (Phase 4, 6에서 매번 돌릴 curl 확인)
 
 ### 완료 기준
 
-- [ ] 위 테스트 7개가 통과함
-- [ ] `curl http://localhost:8082/llm/v1/chat/completions -d '{"model": "...", "messages": [...]}'`로 Ollama의 응답을 받음
-- [ ] 로그에서 사용량 기록을 확인함
-- [ ] 허용 목록 밖의 경로가 거절되는 것을 확인함
+- [x] 위 테스트 7개가 통과함 (플러그인 모듈 테스트 57개 중 Gateway 테스트로 확인)
+- [x] `curl http://localhost:8082/llm/v1/chat/completions -d '{"model": "...", "messages": [...]}'`로 Ollama의 응답을 받음
+- [x] 로그에서 사용량 기록을 확인함
+- [x] 허용 목록 밖의 경로가 거절되는 것을 확인함
+
+### 결과 (2026-11-30)
+
+단계별 기록은 [docs/plans/llm-gw](plans/llm-gw/README.md)에 있습니다. 플러그인 설정과 동작은 플러그인의 `README.adoc`에, gateway-home에서 쓰는 법은 `scripts/gateway-home/README.md`에 정리했습니다. 이번에 정한 규칙은 다음과 같습니다.
+
+| 항목 | 정한 것 |
+|---|---|
+| 경로 | context path(`/llm`)를 뺀 경로에 query를 붙여 `baseUrl` 뒤에 이어 붙임. `baseUrl`에는 `/v1`을 넣지 않음 |
+| 허용 목록 | `POST /v1/chat/completions`, `GET /v1/models`. 경로와 메서드가 정확히 같을 때만 허용(끝의 `/`, 대소문자 차이는 거절). 코드 상수 |
+| 거절 응답 | `404`, OpenAI 형식 `{"error":{"message","type":"invalid_request_error","param":null,"code":"path_not_allowed"}}`, 진단 key `LLM_PATH_NOT_ALLOWED`. provider는 호출하지 않음 |
+| 헤더 | provider로는 `Content-Type`, `Accept`만 보냄. 클라이언트 `Authorization`은 보내지 않고, `apiKey`가 있으면 `Authorization: Bearer <apiKey>`를 붙임 |
+| 응답 | provider의 상태, `Content-Type`, body를 그대로 돌려줌. provider 연결 실패는 `502`(`LLM_PROVIDER_UNREACHABLE`) |
+| 사용량 로그 | `llm.usage api=<API id> model=<model> prompt_tokens=<n> completion_tokens=<n> total_tokens=<n>`. JSON 응답에서만 읽고, 읽기 실패는 응답에 영향 없음. 모델 이름의 제어 문자는 `_`로 바꿈 |
+| 미룬 것 | 진짜 스트리밍, provider 타임아웃, secret provider로 키 읽기, MDC로 요청 정보 남기기 (Phase 5 백로그) |
 
 ---
 
@@ -309,6 +324,9 @@ Phase 2 이후 필요에 따라 진행합니다. 1단계와 2단계 어느 쪽�
 - 토큰 사용량 기반 제한 ((d)의 기록이 기반이 됨)
 - provider 오류 정규화 ((e))
 - 관리용 API, DB
+- provider 타임아웃, 재시도, 장애 시 다른 provider로 넘기기 (Phase 2에서 미룸)
+- provider 키를 secret provider나 환경 변수에서 읽기 (Phase 2에서 미룸)
+- 사용량을 metrics 필드나 리포터로 내보내기, MDC로 요청 id 같은 요청 정보를 로그에 남기기 (Phase 2에서 미룸)
 
 ---
 
@@ -416,4 +434,4 @@ Phase 3이 끝난 뒤 시작합니다. 그때쯤이면 요청 경로와 기동 �
 | 2026-11-24 | 계획 수립: MVP 기능 (a)(b)(d), 대상은 로컬 Ollama (`43c8fa39031`) |
 | 2026-11-24 | 모듈 구성 문서 `MODULES.md` 추가 (`b844903ddcf`) |
 | 2026-11-24 | 최종 목표(새 Gateway)를 기준으로 계획 재구성. 2단계 결정(upstream 중단, 플러그인 호환 유지 후 단절, 단일 노드, Spring은 추후 결정)과 Phase 5 추가 (지금의 Phase 6) |
-| 2026-11-30 | Phase 2 진행 ([docs/plans/llm-gw](plans/llm-gw/README.md), 7단계 중 6단계 완료). 새 Phase 3(reactor + entrypoint + endpoint 통합 LLM Gateway) 추가, 기존 Phase 3~5를 Phase 4~6으로 미룸 |
+| 2026-11-30 | Phase 2 완료 ([docs/plans/llm-gw](plans/llm-gw/README.md)). `llm-openai` endpoint 플러그인(중계, 인증 주입, 경로 허용 목록, 사용량 로그)과 스모크 스크립트. 새 Phase 3(reactor + entrypoint + endpoint 통합 LLM Gateway) 추가, 기존 Phase 3~5를 Phase 4~6으로 미룸 |

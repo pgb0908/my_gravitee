@@ -1,0 +1,114 @@
+= LLM OpenAI Endpoint
+
+== Description
+
+The *LLM OpenAI Endpoint Connector* relays OpenAI-compatible requests (OpenAI, a local Ollama, ...) to a provider. Unlike a plain HTTP proxy, it:
+
+* injects the provider API key, so that clients never hold it;
+* only relays the supported OpenAI operations and refuses the others without calling the provider;
+* logs the model and the token usage of each response.
+
+This endpoint works at *request and response* level. It is compatible with entrypoints working at request and response level, such as the _Http Proxy Entrypoint Connector_.
+
+== Endpoint identifier
+
+Declare the identifier `llm-openai` as the endpoint group and endpoint `type`.
+
+== Endpoint configuration
+
+#Warning: EL and secrets are evaluated at API deployment, not at request time.#
+
+=== Endpoint level configuration
+
+|===
+|Attributes | Default | Mandatory | Support EL | Support secret | Description
+
+|baseUrl | N/A | Yes | Yes | No | Base URL of the provider, without the `/v1` suffix (ex: `http://127.0.0.1:11434`, `https://api.openai.com`). Only `http` and `https` are accepted.
+|===
+
+=== Shared configuration
+
+Shared configuration is set on the endpoint group `sharedConfiguration` field. It is used by an endpoint whose `inheritConfiguration` is `true`; otherwise the endpoint `sharedConfigurationOverride` field is used.
+
+|===
+|Attributes | Default | Mandatory | Support EL | Support secret | Description
+
+|apiKey | N/A | No | Yes | Yes | Provider API key, sent as `Authorization: Bearer <apiKey>`. Leave it empty for providers without authentication, such as a local Ollama.
+|===
+
+=== Example
+
+[source,json]
+----
+"endpointGroups": [
+  {
+    "name": "llm-group",
+    "type": "llm-openai",
+    "sharedConfiguration": { "apiKey": "sk-..." },
+    "endpoints": [
+      {
+        "name": "openai",
+        "type": "llm-openai",
+        "inheritConfiguration": true,
+        "configuration": { "baseUrl": "https://api.openai.com" }
+      }
+    ]
+  }
+]
+----
+
+`apiKey` supports secrets, but reading it from a secret provider has not been tried yet. As a plain value, the key sits in the API definition: do not commit such a file.
+
+== Behavior
+
+=== Allowed operations
+
+Only these operations reach the provider. The path is the request path without the API context path, and must match exactly (case-sensitive, no trailing `/`).
+
+|===
+|Method | Path
+
+|POST | `/v1/chat/completions`
+|GET | `/v1/models`
+|===
+
+Any other request is refused with `404` and an OpenAI-format error body, and the provider is not called:
+
+[source,json]
+----
+{"error":{"message":"Path not allowed: POST /v1/files","type":"invalid_request_error","param":null,"code":"path_not_allowed"}}
+----
+
+The response is `application/json` when the client accepts `application/json` or `*/*`, and `text/plain` with the same body otherwise. The gateway diagnostic key is `LLM_PATH_NOT_ALLOWED`.
+
+=== Forwarded headers
+
+Only the client `Content-Type` and `Accept` headers are forwarded. The client `Authorization` header is never forwarded: the provider only sees the configured key.
+
+The provider status, `Content-Type` and body are returned to the client unchanged, error responses included.
+
+=== Usage log
+
+When the provider answers with JSON that holds a textual `model` and the integer `usage.prompt_tokens`, `usage.completion_tokens` and `usage.total_tokens`, the connector logs one INFO line with the logger `io.gravitee.plugin.endpoint.llm.openai.LlmOpenAiEndpointConnector`:
+
+----
+llm.usage api=<API id> model=<model> prompt_tokens=<n> completion_tokens=<n> total_tokens=<n>
+----
+
+* Prompts, completions and keys are never logged.
+* Control characters in the model name are replaced with `_`, so that a model name cannot forge log lines.
+* Responses without usage, non-JSON responses and streamed (`text/event-stream`) responses log nothing and are relayed unchanged.
+
+=== Errors
+
+|===
+|Condition | Status | Diagnostic key
+
+|The operation is not allowed | 404 | `LLM_PATH_NOT_ALLOWED`
+|The provider cannot be reached | 502 | `LLM_PROVIDER_UNREACHABLE`
+|===
+
+== Limitations
+
+* Streaming (`"stream": true`) works, but the response is buffered and sent once the provider has finished.
+* There is no provider timeout, retry or failover yet.

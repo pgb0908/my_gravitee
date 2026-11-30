@@ -25,7 +25,7 @@
 | 4 | [04-auth-injection.md](04-auth-injection.md) | (a) provider 인증 주입 | 클라이언트 `Authorization`이 지워지고 provider 키가 붙는지 | 완료 (2026-11-30) |
 | 5 | [05-path-allowlist.md](05-path-allowlist.md) | (b) 경로 허용 목록 | 허용 밖 경로가 provider 호출 없이 거절되는지 | 완료 (2026-11-30) |
 | 6 | [06-usage-logging.md](06-usage-logging.md) | (d) 사용량 로그 | 토큰 수와 모델이 로그에 남고, 실패해도 응답은 그대로인지 | 완료 (2026-11-30) |
-| 7 | [07-wrap-up.md](07-wrap-up.md) | 문서, 스모크 테스트 정리 | PLAN.md Phase 2 완료 기준 | 대기 |
+| 7 | [07-wrap-up.md](07-wrap-up.md) | 문서, 스모크 테스트 정리 | PLAN.md Phase 2 완료 기준 | 완료 (2026-11-30) |
 
 단계를 끝낼 때마다 이 표의 상태를 바꿉니다.
 
