@@ -110,8 +110,68 @@ RED 단계에서 Gateway 테스트는 **503**으로 실패했습니다. factory�
 - **`hibernate-validator`(provided) 의존성이 필요했습니다.** `@ConfigurationEvaluator`로 생성되는 Evaluator가 이 라이브러리를 import합니다. http-proxy pom에 있던 이유가 이것입니다.
 - 열린 질문의 답: Gateway 테스트를 **플러그인 모듈 안**에 두는 방식이 문제없이 동작했습니다. tests-sdk와 entrypoint http-proxy를 test scope로 추가했습니다.
 
-**알게 된 것**
+빌드와 gateway-home 반영에서 겪은 문제는 아래 "시행착오"에 정리했습니다.
 
-- 빌드 검사: 새 모듈도 license 헤더 검사와 prettier 검사를 거칩니다. 파일을 만든 뒤 `mvn -pl <모듈> license:format prettier:write`를 먼저 돌리세요.
-- JDK: 이 서버의 JDK 25는 `/usr/local/jdk-25`입니다. `gateway-home.sh`가 기본으로 찾는 SDKMAN 경로는 없고, PATH의 java를 씁니다.
-- `assemble`은 `lib/`과 `plugins/`를 다시 만들기 때문에, 게이트웨이를 내린 뒤에 돌려야 합니다. `apis/`는 덮어쓰지 않아서 `llm-api.json`은 직접 복사했습니다.
+## 시행착오
+
+### 1. 본보기 선택: mock 대신 http-proxy
+
+- **상황**: 같은 폴더의 `endpoint-mock` 플러그인이 파일 수가 적어서 뼈대의 본보기로 좋아 보였습니다.
+- **원인**: mock의 factory는 `HttpEndpointAsyncConnectorFactory`(메시지 API용, QoS 지원)를 구현합니다. 우리가 만드는 것은 HTTP 요청-응답(PROXY) API용 `HttpEndpointSyncConnectorFactory`입니다.
+- **해결**: 계약이 같은 `endpoint-http-proxy`를 본보기로 삼았습니다. 다만 http-proxy의 pom에서 공통 설정 스키마를 합치는 플러그인(`gravitee-plugin-common-configurations-maven-plugin`)처럼 지금 필요 없는 부분은 가져오지 않았습니다.
+
+### 2. JAVA_HOME 경로가 없음
+
+- **증상**: `mvn` 실행이 `The JAVA_HOME environment variable is not defined correctly`로 바로 실패했습니다.
+- **원인**: `gateway-home.sh`가 기본값으로 찾는 SDKMAN 경로(`~/.sdkman/candidates/java/25.0.4-tem`)를 그대로 썼는데, 이 서버에는 그 경로가 없습니다.
+- **해결**: 이 서버의 JDK 25는 `/usr/local/jdk-25`입니다. Maven을 돌릴 때 `export JAVA_HOME=/usr/local/jdk-25`를 씁니다.
+
+### 3. 로컬 Maven 저장소가 `~/.m2/repository`가 아님
+
+- **증상**: `gravitee-gateway-api` jar의 API 시그니처를 `javap`로 보려고 `~/.m2/repository`를 찾았는데 없었습니다.
+- **원인**: `~/.m2/settings.xml`의 `localRepository`가 `/home/gyubong_park/java/opensource/gravitee/m2/repository`로 바뀌어 있습니다.
+- **해결**: 실행 중인 home의 `gateway-home/lib/gravitee-gateway-api-7.2.0-alpha.3.jar`로 `javap`를 돌려 `HttpBaseResponse.status/headers`, `HttpPlainResponse.body(Buffer)`, `HttpEndpointSyncConnector`의 메서드를 확인했습니다.
+
+### 4. 라이선스 헤더 검사에서 빌드 실패
+
+- **증상**: 첫 테스트 실행이 컴파일도 하기 전에 `license-maven-plugin ... Some files do not have the expected license header`로 실패했습니다.
+- **원인**: 루트 pom이 모든 모듈의 파일에 Apache 라이선스 헤더가 있는지 검사합니다. 새로 만든 파일 일부에 헤더가 없었습니다.
+- **해결**: 저장소 도구로 헤더와 포맷을 맞췄습니다. 새 파일을 만들 때마다 먼저 이 명령을 돌립니다.
+  ```bash
+  mvn -pl <모듈> license:format prettier:write
+  ```
+
+### 5. 생성된 Evaluator가 컴파일되지 않음
+
+- **증상**: `target/generated-sources/annotations/.../LlmOpenAiEndpointConnectorConfigurationEvaluator.java`에서 `package org.hibernate.validator does not exist`
+- **원인**: 설정 클래스에 붙인 `@ConfigurationEvaluator`로 annotation processor가 Evaluator를 생성하는데, 이 코드가 `hibernate-validator`를 import합니다. 우리 pom에는 그 의존성이 없었습니다.
+- **해결**: http-proxy처럼 `hibernate-validator`를 `provided`로 추가했습니다. http-proxy pom에 이 의존성이 왜 있는지 처음에는 몰랐는데, 이 오류로 이유를 알게 됐습니다.
+
+### 6. Gateway 테스트에 entrypoint도 등록해야 함
+
+- **상황**: 처음에는 테스트에 우리 endpoint만 등록하면 될 줄 알았습니다.
+- **원인**: API 정의의 listener가 `"entrypoints": [{"type": "http-proxy"}]`를 씁니다. tests-sdk의 Gateway는 테스트가 등록한 플러그인만 알기 때문에, entrypoint 플러그인도 등록해야 요청을 받을 수 있습니다.
+- **해결**: integration-tests의 기존 테스트처럼 `configureEntrypoints`에서 `HttpProxyEntrypointConnectorFactory`를 등록하고, pom에 `gravitee-apim-plugin-entrypoint-http-proxy`를 test scope로 추가했습니다.
+
+### 7. RED에서 본 503의 의미
+
+- **관찰**: factory가 `null`만 돌려주는 상태에서 Gateway 테스트는 200이 아니라 **503**으로 실패했습니다.
+- **해석**: `DefaultEndpointManager`는 factory가 `null`을 주면 `Endpoint connector ... cannot be started. Skipped.`를 남기고 그 endpoint를 빼 버립니다. 요청을 보낼 endpoint가 하나도 없으니 503입니다.
+- **교훈**: 운영에서 플러그인 설정이 잘못된 API를 배포해도 이렇게 보입니다. 503이 나면 기동 로그에서 `cannot be started`나 factory의 오류 로그를 먼저 찾으세요.
+
+### 8. 저장소 규칙에 맞춘 수정
+
+- 테스트 본문에 `java.util.concurrent.TimeUnit.SECONDS`처럼 정규화된 이름을 썼다가 import로 바꿨습니다. 저장소 규칙(AGENTS.md)이 본문에서 정규화된 이름을 금지합니다.
+- http-proxy의 기존 테스트는 `shouldCreateConnector...`처럼 camelCase지만, 저장소 규칙은 `should_..._when_...` snake_case입니다. 새 코드는 규칙을 따랐습니다.
+
+### 9. gateway-home 반영 순서
+
+- **주의 1**: `assemble`은 `lib/`과 `plugins/`를 지우고 다시 만듭니다. 게이트웨이가 떠 있는 동안 돌리면 실행 중인 jar가 사라지므로, 먼저 게이트웨이를 내립니다.
+- **주의 2**: `assemble`은 이미 있는 `apis/`를 덮어쓰지 않습니다. 기존 home에는 `llm-api.json`을 템플릿에서 직접 복사해야 합니다.
+- **나중에 안 것**: 플러그인 코드만 바뀌었을 때는 `assemble` 전체가 필요 없습니다. 모듈만 `install`하고 zip을 `plugins/`에 덮어쓴 뒤 게이트웨이를 다시 띄우면 됩니다(3단계에서 이렇게 함).
+
+### 10. curl 응답에 body가 없어 보임
+
+- **증상**: `curl -i`의 출력에 헤더만 보이고 body가 없는 것처럼 보였습니다.
+- **원인**: body(`{"object":"llm-openai.stub"}`)는 왔지만 끝에 줄바꿈이 없습니다. 그래서 body가 다음 프롬프트와 같은 줄에 붙어 나오고, 복사할 때 빠지기 쉽습니다. `od -c`로 보면 헤더 끝 빈 줄 뒤에 28바이트가 있습니다.
+- **해결**: curl 명령 끝에 `; echo`를 붙이거나 `-w '\n'`을 씁니다.

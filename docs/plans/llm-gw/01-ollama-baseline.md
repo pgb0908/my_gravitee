@@ -96,3 +96,40 @@ pkill -u "$USER" -f '[o]llama serve'           # 끌 때
 - `usage`에는 세 토큰 수 외에 `prompt_tokens_details.cached_tokens`도 있습니다. 6단계 사용량 파싱에서 이 중첩 필드를 무시해도 되게 만들어야 합니다.
 - `llm-baseline-api.json`은 지금 실행 중인 home(`gateway-home/apis/`)에만 두었고, 템플릿에는 넣지 않았습니다. Ollama가 없는 환경에서 assemble하면 이 API만 실패하기 때문입니다.
 - http-proxy의 기본 타임아웃 안에서 응답이 왔습니다. 더 큰 모델이나 긴 응답에서는 타임아웃을 다시 봐야 합니다(3단계 열린 질문).
+
+## 시행착오
+
+### 1. 최신 버전을 바로 쓰지 않음
+
+- **상황**: 설치 시점(2026-11-30)의 최신 안정판은 v0.40.19였고, 나온 지 나흘밖에 안 됐습니다.
+- **판단**: 갓 나온 릴리스는 문제가 발견되기 전일 수 있고, 공급망 공격 위험도 상대적으로 큽니다. 그래서 나온 지 2주가 넘은 v0.40.17을 골랐습니다.
+- **확인 방법**: GitHub API로 릴리스 목록과 날짜를 봤습니다.
+  ```bash
+  curl -s 'https://api.github.com/repos/ollama/ollama/releases?per_page=15'
+  ```
+
+### 2. 공식 설치 스크립트 대신 압축 파일
+
+- **상황**: 공식 `install.sh`는 sudo로 `/usr/local`에 설치하고 systemd 서비스를 등록합니다. 이 서버는 여러 사람이 같이 쓰고, root 권한을 쓰지 않는 것이 맞습니다.
+- **해결**: 릴리스의 `ollama-linux-amd64.tar.zst`를 받아 `~/.local/ollama`에 풀었습니다. `.tar.zst`를 풀려면 `zstd`가 필요한데, 이 서버에는 `~/tool/cpp11/bin/zstd`에 있었습니다.
+
+### 3. 체크섬 검증 스크립트가 실패함 (다운로드는 정상)
+
+- **증상**: 다운로드와 검증을 한 번에 돌린 명령이 `sha256sum: expected.txt: no properly formatted SHA256 checksum lines found`로 실패했습니다.
+- **원인**: 릴리스의 `sha256sum.txt`는 파일 이름 앞에 `./`가 붙은 형식(`<hash>  ./ollama-linux-amd64.tar.zst`)입니다. 제 grep 패턴은 `*` 접두사나 접두사 없는 형식만 찾아서, 해당 줄을 하나도 뽑지 못했습니다.
+- **해결**: 실제 형식에 맞춰 줄을 뽑아 검증했습니다.
+  ```bash
+  grep '  ./ollama-linux-amd64.tar.zst$' sha256sum.txt | sha256sum -c -     # ./ollama-linux-amd64.tar.zst: OK
+  ```
+- **교훈**: 체크섬 파일 형식은 프로젝트마다 다릅니다. 패턴을 짜기 전에 파일을 먼저 열어 보세요.
+
+### 4. 큰 파일은 `/home`에
+
+- **상황**: 압축 파일이 약 1.5GB입니다. 이 서버의 `/tmp`는 다른 사용자와 같이 쓰는 2GB 파티션이고, 2026-11-27에 VS Code Java 언어 서버의 임시 파일로 가득 차서 디버거가 멈춘 적이 있습니다.
+- **해결**: 다운로드, 설치, 모델을 모두 `/home` 아래(`~/.local/ollama-download`, `~/.local/ollama`, `~/.ollama/models`)에 두었습니다.
+
+### 5. 기준선 확인 때 게이트웨이가 꺼져 있었음
+
+- **증상**: `/llm-baseline`을 호출하려는데 28082 포트가 열려 있지 않았습니다. 이전 세션의 게이트웨이가 이미 내려가 있었습니다.
+- **해결**: `scripts/gateway-home/gateway-home.sh run`으로 다시 띄우고, 로그에서 `API id[llm-baseline] ... has been deployed`를 확인한 뒤 호출했습니다.
+- **교훈**: curl을 보내기 전에 `ss -tln | grep 28082`로 게이트웨이가 떠 있는지부터 확인하세요.
