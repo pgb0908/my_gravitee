@@ -40,8 +40,8 @@ curl -s http://localhost:8082/llm/v1/models
 
 | 동작 | 내용 |
 |---|---|
-| 허용 경로 | `POST /v1/chat/completions`, `GET /v1/models`만 provider로 보냅니다. 경로와 메서드가 정확히 같아야 합니다(끝의 `/`, 대소문자 차이도 거절) |
-| 거절 | 그 밖의 요청은 provider를 호출하지 않고 `404`와 OpenAI 형식 오류로 답합니다. `{"error":{"message":"Path not allowed: POST /v1/files","type":"invalid_request_error","param":null,"code":"path_not_allowed"}}`. 클라이언트가 `Accept` 헤더를 보내지 않으면 같은 내용이 `text/plain`으로 갑니다 |
+| 허용 경로 | `llm-proxy` entrypoint가 `POST /v1/chat/completions`, `GET /v1/models`만 endpoint로 넘깁니다. 경로와 메서드가 정확히 같아야 합니다(끝의 `/`, 대소문자 차이도 거절) |
+| 거절 | 그 밖의 요청은 entrypoint에서 끝나며, API 정책과 endpoint를 거치지 않고 `404`와 OpenAI 형식 오류로 답합니다. `{"error":{"message":"Path not allowed: POST /v1/files","type":"invalid_request_error","param":null,"code":"path_not_allowed"}}`. 클라이언트가 `Accept` 헤더를 보내지 않으면 같은 내용이 `text/plain`으로 갑니다 |
 | 전달 헤더 | provider로는 클라이언트의 `Content-Type`, `Accept`만 보냅니다. 클라이언트의 `Authorization`은 보내지 않습니다 |
 | 인증 | `apiKey`를 설정하면 `Authorization: Bearer <apiKey>`를 붙입니다 |
 | 사용량 로그 | JSON 응답에 `model`과 `usage`가 있으면 `logs/gravitee.log`에 INFO 한 줄을 남깁니다. `llm.usage api=llm-api model=qwen2.5:0.5b prompt_tokens=30 completion_tokens=10 total_tokens=40` |
@@ -125,7 +125,7 @@ standalone bootstrap과 container, 그리고 아래 플러그인 모듈과 그 �
 |---|---|---|
 | `entrypoint-http-proxy`, `endpoint-http-proxy` | 이 저장소 빌드 | V4 HTTP 프록시 |
 | `reactor-llm-proxy` | 이 저장소 빌드 | `type: llm-proxy` API를 실행함. 없으면 `/llm`은 404 |
-| `entrypoint-llm-proxy` | 이 저장소 빌드 | `/llm` API의 클라이언트 쪽 입구 |
+| `entrypoint-llm-proxy` | 이 저장소 빌드 | `/llm` API의 클라이언트 쪽 입구. 허용 경로 확인과 OpenAI 형식 오류 |
 | `endpoint-llm-openai` | 이 저장소 빌드 | `/llm` API의 provider 연결 (OpenAI 호환). `llm-proxy` entrypoint 뒤에서만 선택됨 |
 | `repository-noop` | 이 저장소 빌드 | DB 없이 실행 (`type: none`) |
 | `gateway-services-sync` | 이 저장소 빌드 | local sync가 이 플러그인 안에 있음 |

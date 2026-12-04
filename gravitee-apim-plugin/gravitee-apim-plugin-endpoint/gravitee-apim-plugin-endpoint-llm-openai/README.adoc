@@ -5,10 +5,11 @@
 The *LLM OpenAI Endpoint Connector* relays OpenAI-compatible requests (OpenAI, a local Ollama, ...) to a provider. Unlike a plain HTTP proxy, it:
 
 * injects the provider API key, so that clients never hold it;
-* only relays the supported OpenAI operations and refuses the others without calling the provider;
 * logs the model and the token usage of each response.
 
 This endpoint works at *request and response* level and supports APIs of type `LLM_PROXY` only. The Gateway selects an endpoint whose API type matches the entrypoint's, so this endpoint serves the _LLM Proxy Entrypoint Connector_ (`llm-proxy`) and never a plain HTTP proxy entrypoint. Running an `LLM_PROXY` API also needs the `llm-proxy` reactor plugin.
+
+The endpoint relays whatever request reaches it. Which OpenAI operations clients may call is decided by the `llm-proxy` entrypoint, before the endpoint is invoked.
 
 == Endpoint identifier
 
@@ -61,26 +62,6 @@ Shared configuration is set on the endpoint group `sharedConfiguration` field. I
 
 == Behavior
 
-=== Allowed operations
-
-Only these operations reach the provider. The path is the request path without the API context path, and must match exactly (case-sensitive, no trailing `/`).
-
-|===
-|Method | Path
-
-|POST | `/v1/chat/completions`
-|GET | `/v1/models`
-|===
-
-Any other request is refused with `404` and an OpenAI-format error body, and the provider is not called:
-
-[source,json]
-----
-{"error":{"message":"Path not allowed: POST /v1/files","type":"invalid_request_error","param":null,"code":"path_not_allowed"}}
-----
-
-The response is `application/json` when the client accepts `application/json` or `*/*`, and `text/plain` with the same body otherwise. The gateway diagnostic key is `LLM_PATH_NOT_ALLOWED`.
-
 === Forwarded headers
 
 Only the client `Content-Type` and `Accept` headers are forwarded. The client `Authorization` header is never forwarded: the provider only sees the configured key.
@@ -104,7 +85,6 @@ llm.usage api=<API id> model=<model> prompt_tokens=<n> completion_tokens=<n> tot
 |===
 |Condition | Status | Diagnostic key
 
-|The operation is not allowed | 404 | `LLM_PATH_NOT_ALLOWED`
 |The provider cannot be reached | 502 | `LLM_PROVIDER_UNREACHABLE`
 |===
 

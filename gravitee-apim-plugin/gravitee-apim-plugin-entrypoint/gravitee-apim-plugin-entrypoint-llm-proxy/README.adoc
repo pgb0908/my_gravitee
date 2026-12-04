@@ -1,0 +1,54 @@
+= LLM Proxy Entrypoint
+
+== Description
+
+The *LLM Proxy Entrypoint Connector* exposes an OpenAI-compatible API to clients for APIs of type `LLM_PROXY`. It holds the client side of the contract, so that every provider endpoint offers the same operations and the same error format.
+
+This entrypoint works at *request and response* level, on HTTP listeners only. The Gateway selects an endpoint whose API type matches the entrypoint's, so it serves `LLM_PROXY` endpoints such as the _LLM OpenAI Endpoint Connector_ (`llm-openai`). Running an `LLM_PROXY` API also needs the `llm-proxy` reactor plugin.
+
+== Entrypoint identifier
+
+Declare the identifier `llm-proxy` as the entrypoint `type`.
+
+== Entrypoint configuration
+
+The entrypoint has no configuration.
+
+[source,json]
+----
+{
+    "type": "llm-proxy"
+}
+----
+
+== Behavior
+
+=== Allowed operations
+
+Only these operations reach the endpoint. The path is the request path without the API context path, and must match exactly (case-sensitive, no trailing `/`).
+
+|===
+|Method | Path
+
+|POST | `/v1/chat/completions`
+|GET | `/v1/models`
+|===
+
+Any other request is refused with `404` and an OpenAI-format error body, and the endpoint is not invoked:
+
+[source,json]
+----
+{"error":{"message":"Path not allowed: POST /v1/files","type":"invalid_request_error","param":null,"code":"path_not_allowed"}}
+----
+
+The response is `application/json` when the client accepts `application/json` or `*/*`, and `text/plain` with the same body otherwise. The gateway diagnostic key is `LLM_PATH_NOT_ALLOWED`.
+
+The check runs after the plan security and before the API flows. A request without valid credentials is therefore refused by its plan first, and a refused operation never runs the API policies.
+
+=== Errors
+
+|===
+|Condition | Status | Diagnostic key
+
+|The operation is not allowed | 404 | `LLM_PATH_NOT_ALLOWED`
+|===

@@ -13,14 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.gravitee.plugin.endpoint.llm.openai;
+package io.gravitee.plugin.entrypoint.llm.proxy;
 
-import io.vertx.core.http.HttpMethod;
+import io.gravitee.common.http.HttpMethod;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * The OpenAI operations the endpoint relays. Everything else is refused before reaching the provider.
+ * The OpenAI operations the entrypoint lets through to the endpoint. Everything else is refused before reaching the provider.
  */
 final class AllowedOperations {
 

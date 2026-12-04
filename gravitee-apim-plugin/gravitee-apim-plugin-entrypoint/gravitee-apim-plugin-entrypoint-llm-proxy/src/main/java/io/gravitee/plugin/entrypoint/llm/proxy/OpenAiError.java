@@ -13,12 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.gravitee.plugin.endpoint.llm.openai;
+package io.gravitee.plugin.entrypoint.llm.proxy;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.vertx.core.http.HttpMethod;
+import io.gravitee.common.http.HttpMethod;
 
 /**
  * Error bodies in the OpenAI format, so that OpenAI clients can read the gateway's own refusals.

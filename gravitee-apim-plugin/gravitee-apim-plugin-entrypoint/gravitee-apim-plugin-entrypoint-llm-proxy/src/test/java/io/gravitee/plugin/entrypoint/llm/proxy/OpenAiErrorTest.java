@@ -13,14 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.gravitee.plugin.endpoint.llm.openai;
+package io.gravitee.plugin.entrypoint.llm.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.vertx.core.http.HttpMethod;
+import io.gravitee.common.http.HttpMethod;
 import org.junit.jupiter.api.Test;
 
 class OpenAiErrorTest {

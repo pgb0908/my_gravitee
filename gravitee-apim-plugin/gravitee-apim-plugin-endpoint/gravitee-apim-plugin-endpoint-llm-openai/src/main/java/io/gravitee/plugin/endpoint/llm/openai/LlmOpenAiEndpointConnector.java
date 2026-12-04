@@ -47,11 +47,9 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
     static final ApiType SUPPORTED_API = ApiType.LLM_PROXY;
     static final Set<ConnectorMode> SUPPORTED_MODES = Set.of(ConnectorMode.REQUEST_RESPONSE);
     static final String PROVIDER_UNREACHABLE_KEY = "LLM_PROVIDER_UNREACHABLE";
-    static final String PATH_NOT_ALLOWED_KEY = "LLM_PATH_NOT_ALLOWED";
     private static final String ENDPOINT_ID = "llm-openai";
     private static final String CONTENT_TYPE = "Content-Type";
     private static final String AUTHORIZATION = "Authorization";
-    private static final String APPLICATION_JSON = "application/json";
     private static final List<String> FORWARDED_REQUEST_HEADERS = List.of(CONTENT_TYPE, "Accept");
 
     final LlmOpenAiEndpointConnectorConfiguration configuration;
@@ -87,17 +85,6 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
 
     @Override
     public Completable connect(HttpExecutionContext ctx) {
-        // Checked before the relay chain: its error handler turns every failure into a 502, an interruption included.
-        final HttpMethod method = HttpMethod.valueOf(ctx.request().method().name());
-        final String path = path(ctx.request());
-        if (!AllowedOperations.isAllowed(method, path)) {
-            return ctx.interruptWith(
-                new ExecutionFailure(404)
-                    .key(PATH_NOT_ALLOWED_KEY)
-                    .contentType(APPLICATION_JSON)
-                    .message(OpenAiError.pathNotAllowed(method, path))
-            );
-        }
         return ctx
             .request()
             .bodyOrEmpty()

@@ -43,6 +43,12 @@
             <artifactId>gravitee-common</artifactId>
             <scope>provided</scope>
         </dependency>
+        <!-- Writes the OpenAI error bodies; the Gateway ships it, so it stays out of the plugin zip. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <!-- Tests -->
         <dependency>
             <groupId>io.gravitee.apim.gateway</groupId>

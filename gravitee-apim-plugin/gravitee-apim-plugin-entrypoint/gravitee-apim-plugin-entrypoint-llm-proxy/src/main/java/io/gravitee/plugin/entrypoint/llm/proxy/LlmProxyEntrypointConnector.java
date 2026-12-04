@@ -15,8 +15,10 @@
  */
 package io.gravitee.plugin.entrypoint.llm.proxy;
 
+import io.gravitee.common.http.HttpMethod;
 import io.gravitee.gateway.reactive.api.ApiType;
 import io.gravitee.gateway.reactive.api.ConnectorMode;
+import io.gravitee.gateway.reactive.api.ExecutionFailure;
 import io.gravitee.gateway.reactive.api.ListenerType;
 import io.gravitee.gateway.reactive.api.connector.entrypoint.sync.HttpEntrypointSyncConnector;
 import io.gravitee.gateway.reactive.api.context.http.HttpExecutionContext;
@@ -24,15 +26,18 @@ import io.reactivex.rxjava3.core.Completable;
 import java.util.Set;
 
 /**
- * Client side of an LLM_PROXY API. The endpoint is selected by API type, so only LLM_PROXY endpoints such as
- * {@code llm-openai} can serve the requests this entrypoint accepts.
+ * Client side of an LLM_PROXY API: it holds the OpenAI contract offered to clients, so that every provider endpoint
+ * gets the same one. The endpoint is selected by API type, so only LLM_PROXY endpoints such as {@code llm-openai}
+ * can serve the requests this entrypoint accepts.
  */
 public class LlmProxyEntrypointConnector extends HttpEntrypointSyncConnector {
 
     static final Set<ConnectorMode> SUPPORTED_MODES = Set.of(ConnectorMode.REQUEST_RESPONSE);
     static final ListenerType SUPPORTED_LISTENER_TYPE = ListenerType.HTTP;
     static final ApiType SUPPORTED_API = ApiType.LLM_PROXY;
+    private static final String PATH_NOT_ALLOWED_KEY = "LLM_PATH_NOT_ALLOWED";
     private static final String ENTRYPOINT_ID = "llm-proxy";
+    private static final String APPLICATION_JSON = "application/json";
 
     @Override
     public String id() {
@@ -67,11 +72,25 @@ public class LlmProxyEntrypointConnector extends HttpEntrypointSyncConnector {
 
     @Override
     public Completable handleRequest(final HttpExecutionContext ctx) {
-        return Completable.complete();
+        final HttpMethod method = ctx.request().method();
+        final String path = path(ctx.request().pathInfo());
+        if (AllowedOperations.isAllowed(method, path)) {
+            return Completable.complete();
+        }
+        return ctx.interruptWith(
+            new ExecutionFailure(404)
+                .key(PATH_NOT_ALLOWED_KEY)
+                .contentType(APPLICATION_JSON)
+                .message(OpenAiError.pathNotAllowed(method, path))
+        );
     }
 
     @Override
     public Completable handleResponse(final HttpExecutionContext ctx) {
         return Completable.complete();
+    }
+
+    private static String path(String pathInfo) {
+        return pathInfo == null || pathInfo.isEmpty() ? "/" : pathInfo;
     }
 }
