@@ -8,7 +8,7 @@ The *LLM OpenAI Endpoint Connector* relays OpenAI-compatible requests (OpenAI, a
 * only relays the supported OpenAI operations and refuses the others without calling the provider;
 * logs the model and the token usage of each response.
 
-This endpoint works at *request and response* level. It is compatible with entrypoints working at request and response level, such as the _Http Proxy Entrypoint Connector_.
+This endpoint works at *request and response* level and supports APIs of type `LLM_PROXY` only. The Gateway selects an endpoint whose API type matches the entrypoint's, so this endpoint serves the _LLM Proxy Entrypoint Connector_ (`llm-proxy`) and never a plain HTTP proxy entrypoint. Running an `LLM_PROXY` API also needs the `llm-proxy` reactor plugin.
 
 == Endpoint identifier
 

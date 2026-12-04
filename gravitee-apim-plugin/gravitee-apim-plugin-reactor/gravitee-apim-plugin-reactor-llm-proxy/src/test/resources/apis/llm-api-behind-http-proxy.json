@@ -1,12 +1,12 @@
 {
-  "id": "llm-api-with-key",
-  "name": "llm-api-with-key",
+  "id": "llm-api-behind-http-proxy",
+  "name": "llm-api-behind-http-proxy",
   "gravitee": "4.0.0",
-  "type": "proxy",
+  "type": "llm-proxy",
   "listeners": [
     {
       "type": "http",
-      "paths": [{ "path": "/llm-keyed" }],
+      "paths": [{ "path": "/llm-behind-http-proxy" }],
       "entrypoints": [{ "type": "http-proxy" }]
     }
   ],
@@ -14,13 +14,12 @@
     {
       "name": "llm-group",
       "type": "llm-openai",
-      "sharedConfiguration": { "apiKey": "sk-test" },
       "endpoints": [
         {
           "name": "provider",
           "type": "llm-openai",
           "weight": 1,
-          "inheritConfiguration": true,
+          "inheritConfiguration": false,
           "configuration": { "baseUrl": "http://127.0.0.1:11434" }
         }
       ]

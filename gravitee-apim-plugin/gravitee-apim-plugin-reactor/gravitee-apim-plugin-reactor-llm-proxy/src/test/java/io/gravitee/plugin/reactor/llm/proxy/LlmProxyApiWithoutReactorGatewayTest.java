@@ -28,20 +28,20 @@ import io.gravitee.gateway.reactor.ReactableApi;
 import io.gravitee.plugin.endpoint.EndpointConnectorPlugin;
 import io.gravitee.plugin.endpoint.llm.openai.LlmOpenAiEndpointConnectorFactory;
 import io.gravitee.plugin.entrypoint.EntrypointConnectorPlugin;
-import io.gravitee.plugin.entrypoint.http.proxy.HttpProxyEntrypointConnectorFactory;
+import io.gravitee.plugin.entrypoint.llm.proxy.LlmProxyEntrypointConnectorFactory;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.rxjava3.core.http.HttpClient;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** Without the reactor plugin nothing runs an LLM_PROXY API: this is what makes {@link LlmProxyReactorGatewayTest} meaningful. */
+/** Without the reactor plugin nothing runs an LLM_PROXY API: this is what makes {@link LlmProxyApiGatewayTest} meaningful. */
 @GatewayTest
-@DeployApi("/apis/llm-proxy-api.json")
+@DeployApi("/apis/llm-api.json")
 class LlmProxyApiWithoutReactorGatewayTest extends AbstractGatewayTest {
 
     @Override
     public void configureEntrypoints(Map<String, EntrypointConnectorPlugin<?, ?>> entrypoints) {
-        entrypoints.putIfAbsent("http-proxy", EntrypointBuilder.build("http-proxy", HttpProxyEntrypointConnectorFactory.class));
+        entrypoints.putIfAbsent("llm-proxy", EntrypointBuilder.build("llm-proxy", LlmProxyEntrypointConnectorFactory.class));
     }
 
     @Override

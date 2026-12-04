@@ -16,6 +16,7 @@
 package io.gravitee.plugin.endpoint.llm.openai;
 
 import io.gravitee.gateway.api.buffer.Buffer;
+import io.gravitee.gateway.reactive.api.ApiType;
 import io.gravitee.gateway.reactive.api.ConnectorMode;
 import io.gravitee.gateway.reactive.api.ExecutionFailure;
 import io.gravitee.gateway.reactive.api.connector.endpoint.sync.HttpEndpointSyncConnector;
@@ -42,6 +43,8 @@ import lombok.CustomLog;
 @CustomLog
 public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
 
+    // The Gateway picks the endpoint whose API type equals the entrypoint's: only llm-proxy entrypoints reach the provider.
+    static final ApiType SUPPORTED_API = ApiType.LLM_PROXY;
     static final Set<ConnectorMode> SUPPORTED_MODES = Set.of(ConnectorMode.REQUEST_RESPONSE);
     static final String PROVIDER_UNREACHABLE_KEY = "LLM_PROVIDER_UNREACHABLE";
     static final String PATH_NOT_ALLOWED_KEY = "LLM_PATH_NOT_ALLOWED";
@@ -70,6 +73,11 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
     @Override
     public String id() {
         return ENDPOINT_ID;
+    }
+
+    @Override
+    public ApiType supportedApi() {
+        return SUPPORTED_API;
     }
 
     @Override

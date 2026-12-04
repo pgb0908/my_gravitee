@@ -12,15 +12,15 @@
   ],
   "endpointGroups": [
     {
-      "name": "llm-group",
-      "type": "llm-openai",
+      "name": "backend-group",
+      "type": "http-proxy",
       "endpoints": [
         {
-          "name": "provider",
-          "type": "llm-openai",
+          "name": "backend",
+          "type": "http-proxy",
           "weight": 1,
           "inheritConfiguration": false,
-          "configuration": { "baseUrl": "http://127.0.0.1:11434" }
+          "configuration": { "target": "http://127.0.0.1:8080/backend" }
         }
       ]
     }

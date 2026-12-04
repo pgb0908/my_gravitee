@@ -15,6 +15,7 @@
  */
 package io.gravitee.plugin.endpoint.llm.openai;
 
+import io.gravitee.gateway.reactive.api.ApiType;
 import io.gravitee.gateway.reactive.api.ConnectorMode;
 import io.gravitee.gateway.reactive.api.connector.endpoint.sync.HttpEndpointSyncConnectorFactory;
 import io.gravitee.gateway.reactive.api.context.DeploymentContext;
@@ -33,6 +34,11 @@ import lombok.CustomLog;
 public class LlmOpenAiEndpointConnectorFactory implements HttpEndpointSyncConnectorFactory<LlmOpenAiEndpointConnector> {
 
     private final PluginConfigurationHelper pluginConfigurationHelper;
+
+    @Override
+    public ApiType supportedApi() {
+        return LlmOpenAiEndpointConnector.SUPPORTED_API;
+    }
 
     @Override
     public Set<ConnectorMode> supportedModes() {

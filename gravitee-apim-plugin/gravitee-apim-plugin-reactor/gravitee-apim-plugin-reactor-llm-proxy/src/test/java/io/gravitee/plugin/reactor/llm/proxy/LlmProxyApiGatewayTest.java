@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.gravitee.plugin.endpoint.llm.openai;
+package io.gravitee.plugin.reactor.llm.proxy;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -25,6 +25,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static io.gravitee.plugin.reactor.llm.proxy.GatewayAnswer.exchange;
+import static io.gravitee.plugin.reactor.llm.proxy.GatewayAnswer.send;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
@@ -38,31 +40,34 @@ import io.gravitee.apim.gateway.tests.sdk.annotations.DeployApi;
 import io.gravitee.apim.gateway.tests.sdk.annotations.GatewayTest;
 import io.gravitee.apim.gateway.tests.sdk.connector.EndpointBuilder;
 import io.gravitee.apim.gateway.tests.sdk.connector.EntrypointBuilder;
+import io.gravitee.apim.plugin.reactor.ReactorPlugin;
 import io.gravitee.definition.model.v4.Api;
+import io.gravitee.gateway.reactive.reactor.v4.reactor.ReactorFactory;
 import io.gravitee.gateway.reactor.ReactableApi;
 import io.gravitee.plugin.endpoint.EndpointConnectorPlugin;
+import io.gravitee.plugin.endpoint.llm.openai.LlmOpenAiEndpointConnector;
+import io.gravitee.plugin.endpoint.llm.openai.LlmOpenAiEndpointConnectorFactory;
 import io.gravitee.plugin.entrypoint.EntrypointConnectorPlugin;
-import io.gravitee.plugin.entrypoint.http.proxy.HttpProxyEntrypointConnectorFactory;
-import io.reactivex.rxjava3.core.Single;
+import io.gravitee.plugin.entrypoint.llm.proxy.LlmProxyEntrypointConnectorFactory;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.rxjava3.core.http.HttpClient;
-import io.vertx.rxjava3.core.http.HttpClientRequest;
-import io.vertx.rxjava3.core.http.HttpClientResponse;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
+/**
+ * The OpenAI contract of an LLM_PROXY API, end to end: llm-proxy reactor, llm-proxy entrypoint and llm-openai endpoint.
+ */
 @GatewayTest
 @DeployApi("/apis/llm-api.json")
-class LlmOpenAiEndpointConnectorGatewayTest extends AbstractGatewayTest {
+class LlmProxyApiGatewayTest extends AbstractGatewayTest {
 
     private static final String UNREACHABLE_API_ID = "llm-api-unreachable";
     private static final String CHAT_REQUEST = "{\"model\":\"m\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}";
@@ -92,8 +97,13 @@ class LlmOpenAiEndpointConnectorGatewayTest extends AbstractGatewayTest {
     }
 
     @Override
+    public void configureReactors(Set<ReactorPlugin<? extends ReactorFactory<?>>> reactors) {
+        reactors.add(LlmProxyReactorPlugin.INSTANCE);
+    }
+
+    @Override
     public void configureEntrypoints(Map<String, EntrypointConnectorPlugin<?, ?>> entrypoints) {
-        entrypoints.putIfAbsent("http-proxy", EntrypointBuilder.build("http-proxy", HttpProxyEntrypointConnectorFactory.class));
+        entrypoints.putIfAbsent("llm-proxy", EntrypointBuilder.build("llm-proxy", LlmProxyEntrypointConnectorFactory.class));
     }
 
     @Override
@@ -285,34 +295,6 @@ class LlmOpenAiEndpointConnectorGatewayTest extends AbstractGatewayTest {
             .filter(line -> line.startsWith("llm.usage"))
             .toList();
     }
-
-    private static GatewayAnswer send(HttpClient httpClient, HttpMethod method, String path, String body) {
-        return exchange(httpClient, method, path, request -> {
-            if (body == null) {
-                return request.rxSend();
-            }
-            return request.putHeader("Content-Type", "application/json").rxSend(body);
-        });
-    }
-
-    // Status, header and body are collected in one chain: reading the body later could miss it once the response ended.
-    private static GatewayAnswer exchange(
-        HttpClient httpClient,
-        HttpMethod method,
-        String path,
-        Function<HttpClientRequest, Single<HttpClientResponse>> sender
-    ) {
-        return httpClient
-            .rxRequest(method, path)
-            .flatMap(sender::apply)
-            .flatMap(response ->
-                response.body().map(body -> new GatewayAnswer(response.statusCode(), response.getHeader("Content-Type"), body.toString()))
-            )
-            .timeout(30, TimeUnit.SECONDS)
-            .blockingGet();
-    }
-
-    private record GatewayAnswer(int status, String contentType, String body) {}
 
     // A port nothing listens on, so that connecting to it is refused straight away.
     private static int closedPort() {

@@ -62,9 +62,17 @@ class LlmOpenAiEndpointConnectorFactoryTest {
     }
 
     @Test
-    void should_support_proxy_api_in_request_response_mode() {
-        assertThat(cut.supportedApi()).isEqualTo(ApiType.PROXY);
+    void should_support_llm_proxy_api_in_request_response_mode() {
+        assertThat(cut.supportedApi()).isEqualTo(ApiType.LLM_PROXY);
         assertThat(cut.supportedModes()).containsExactly(ConnectorMode.REQUEST_RESPONSE);
+    }
+
+    // The Gateway selects an endpoint whose connector supports the API type of the entrypoint.
+    @Test
+    void should_create_a_connector_that_only_serves_llm_proxy_entrypoints() {
+        LlmOpenAiEndpointConnector connector = cut.createConnector(deploymentContext, "{\"baseUrl\":\"http://127.0.0.1:11434\"}", null);
+
+        assertThat(connector.supportedApi()).isEqualTo(ApiType.LLM_PROXY);
     }
 
     @Test

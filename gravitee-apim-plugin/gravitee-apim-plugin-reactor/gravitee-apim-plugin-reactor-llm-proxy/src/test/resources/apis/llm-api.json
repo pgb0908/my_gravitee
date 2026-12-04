@@ -2,12 +2,12 @@
   "id": "llm-api",
   "name": "llm-api",
   "gravitee": "4.0.0",
-  "type": "proxy",
+  "type": "llm-proxy",
   "listeners": [
     {
       "type": "http",
       "paths": [{ "path": "/llm" }],
-      "entrypoints": [{ "type": "http-proxy" }]
+      "entrypoints": [{ "type": "llm-proxy" }]
     }
   ],
   "endpointGroups": [

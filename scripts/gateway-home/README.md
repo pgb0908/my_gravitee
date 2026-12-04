@@ -29,7 +29,7 @@ curl -i http://localhost:8082/echo/             # Gateway를 거쳐 백엔드 �
 
 ## LLM API (`/llm`)
 
-`llm-api.json`은 `/llm`으로 들어온 OpenAI 형식 요청을 `llm-openai` endpoint 플러그인으로 provider에 보냅니다. 기본 provider는 로컬 Ollama(`http://127.0.0.1:11434`)입니다. Ollama 설치와 호출 방법은 [docs/plans/llm-gw/ollama.md](../../docs/plans/llm-gw/ollama.md)를 보세요.
+`llm-api.json`은 `type: llm-proxy` API입니다. `/llm`으로 들어온 OpenAI 형식 요청을 `llm-proxy` reactor와 `llm-proxy` entrypoint가 받고, `llm-openai` endpoint 플러그인이 provider에 보냅니다. 기본 provider는 로컬 Ollama(`http://127.0.0.1:11434`)입니다. Ollama 설치와 호출 방법은 [docs/plans/llm-gw/ollama.md](../../docs/plans/llm-gw/ollama.md)를 보세요.
 
 ```bash
 curl -s http://localhost:8082/llm/v1/chat/completions \
@@ -124,7 +124,9 @@ standalone bootstrap과 container, 그리고 아래 플러그인 모듈과 그 �
 | 플러그인 | 출처 | 왜 필요한가 |
 |---|---|---|
 | `entrypoint-http-proxy`, `endpoint-http-proxy` | 이 저장소 빌드 | V4 HTTP 프록시 |
-| `endpoint-llm-openai` | 이 저장소 빌드 | `/llm` API의 provider 연결 (OpenAI 호환) |
+| `reactor-llm-proxy` | 이 저장소 빌드 | `type: llm-proxy` API를 실행함. 없으면 `/llm`은 404 |
+| `entrypoint-llm-proxy` | 이 저장소 빌드 | `/llm` API의 클라이언트 쪽 입구 |
+| `endpoint-llm-openai` | 이 저장소 빌드 | `/llm` API의 provider 연결 (OpenAI 호환). `llm-proxy` entrypoint 뒤에서만 선택됨 |
 | `repository-noop` | 이 저장소 빌드 | DB 없이 실행 (`type: none`) |
 | `gateway-services-sync` | 이 저장소 빌드 | local sync가 이 플러그인 안에 있음 |
 | `node-cluster-plugin-standalone`, `node-cache-plugin-standalone` | `~/.m2` (루트 pom의 `gravitee-node.version`) | 없으면 `NoClusterManagerException`으로 기동 실패 |
