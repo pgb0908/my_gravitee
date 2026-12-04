@@ -40,9 +40,12 @@
 
 | 막힌 것 | 원인과 해결 |
 |---|---|
+| `Non-parseable POM ...: in comment after two dashes` | 다른 pom에서 라이선스 머리말을 줄 범위로 복사하다가 닫는 `-->`를 빠뜨림. 주석을 닫아 해결 |
+| 오프라인 빌드(`mvn -o`)에서 Gateway 모듈 jar를 찾지 못함 | 이 모듈이 쓰는 Gateway 모듈의 `4.14.0-SNAPSHOT`이 로컬 저장소(`~/.m2`)에 설치된 적이 없었음. `mvn -o -pl <module> -am -DskipTests -Dskip.validation install`로 상위 모듈을 먼저 설치함(몇 분 걸림. 로그는 `~/.cache/`에 둠). 이 설치 중에 아래 groupId 오류가 드러남 |
 | `gravitee-apim-gateway-handlers-api:jar:4.14.0-SNAPSHOT`을 찾지 못함 | groupId가 `io.gravitee.apim.gateway`가 아니라 `io.gravitee.apim.gateway.handlers`임. pom 수정 |
 | 단위 테스트에서 생성자가 NPE | 부모 생성자가 만드는 `ApiProcessorChainFactory`가 `Configuration.getProperty(key, Boolean.class, default)`를 읽음. mock이 null을 돌려줘서 깨짐. mock이 기본값(세 번째 인자)을 돌려주게 함 |
 | gateway-home에서 임시 API가 배포되지 않음: `Cannot deserialize ... ApiType from String "LLM_PROXY"` | sync 이벤트 payload의 `type`은 enum 이름이 아니라 **라벨**(`llm-proxy`)로 읽힘(`ApiType.fromLabel`). 기존 `"PROXY"`는 라벨 `proxy`와 대소문자만 달라 통과했던 것으로 보임. 6단계 템플릿에서는 payload와 definition 모두 `llm-proxy`로 씀 |
+| API 파일을 고친 뒤 Gateway가 내려가 있었고, 명령이 exit code 144로 끝남 | 같은 명령에 넣은 `pkill -f` 패턴이 Gateway와 함께 그 명령을 돌리던 셸까지 맞춰서 종료함. 144는 셸이 신호로 죽었다는 뜻이고 코드 문제는 아님. `pgrep`으로 Gateway가 내려간 것을 확인하고 다시 띄움. 프로세스 종료는 다른 명령과 섞지 않고 따로 돌림 |
 
 ## 확인한 것 (README "이 단계에서 정할 것")
 
@@ -51,4 +54,9 @@
 
 ## 코드 변경 기록
 
-커밋 전입니다.
+| 커밋 | 내용 |
+|---|---|
+| `563e8783d3` | reactor 모듈, 상위 pom의 모듈 목록, `gateway-home.sh`의 `repo_plugins` |
+| `c914612774` | Phase 3 계획 README, 이 문서, PLAN.md 사전 학습 절 |
+
+2단계에서 이 단계의 대표 Gateway 테스트 5개는 옮겨 온 Phase 2 테스트와 겹쳐서 지웠습니다([02-entrypoint-skeleton.md](02-entrypoint-skeleton.md)).
