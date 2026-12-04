@@ -34,5 +34,6 @@
 
     <modules>
         <module>gravitee-apim-plugin-reactor-handler</module>
+        <module>gravitee-apim-plugin-reactor-llm-proxy</module>
     </modules>
 </project>

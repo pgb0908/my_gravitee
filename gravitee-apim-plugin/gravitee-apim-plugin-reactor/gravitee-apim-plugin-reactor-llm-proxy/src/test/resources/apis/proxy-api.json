@@ -1,0 +1,29 @@
+{
+  "id": "proxy-api",
+  "name": "proxy-api",
+  "gravitee": "4.0.0",
+  "type": "proxy",
+  "listeners": [
+    {
+      "type": "http",
+      "paths": [{ "path": "/proxy" }],
+      "entrypoints": [{ "type": "http-proxy" }]
+    }
+  ],
+  "endpointGroups": [
+    {
+      "name": "llm-group",
+      "type": "llm-openai",
+      "endpoints": [
+        {
+          "name": "provider",
+          "type": "llm-openai",
+          "weight": 1,
+          "inheritConfiguration": false,
+          "configuration": { "baseUrl": "http://127.0.0.1:11434" }
+        }
+      ]
+    }
+  ],
+  "analytics": { "enabled": false }
+}
