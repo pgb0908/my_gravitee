@@ -62,4 +62,7 @@ organization flow → 보안 체인(플랜) → entrypoint.handleRequest() → A
 
 ## 코드 변경 기록
 
-커밋 전입니다.
+| 커밋 | 내용 |
+|---|---|
+| `5c4c9ecd00` | 허용 목록과 OpenAI 형식 오류를 entrypoint로 옮김, endpoint 정리, 두 플러그인 README와 entrypoint pom, gateway-home README |
+| `7d80214f59` | 이 문서, Phase 3 README의 상태, 2단계 문서의 커밋 해시 |

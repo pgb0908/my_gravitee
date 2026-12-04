@@ -44,7 +44,7 @@ PLAN.md의 "사전 학습"(Policy·Flow, Plan·보안, Resource, EL·Secret) 중
 | 1 | [reactor `llm-proxy` 뼈대](01-reactor-skeleton.md) | `LLM_PROXY` API가 이 reactor로 배포되고, `http-proxy` entrypoint + `llm-openai` endpoint로 Phase 2 테스트가 통과함. 플러그인이 없으면 `LLM_PROXY` API는 404. `PROXY` API는 기존 실행기가 맡음 | 완료 (2026-12-04) |
 | 2 | [entrypoint `llm-proxy` 뼈대](02-entrypoint-skeleton.md) | entrypoint를 `llm-proxy`로 바꿔도 Phase 2 테스트가 통과함. 두 플러그인의 `supportedApi()`를 `LLM_PROXY`로 맞춤 | 완료 (2026-12-04) |
 | 3 | [클라이언트 계약을 entrypoint로 옮김](03-client-contract.md) | 허용 목록 밖 경로가 entrypoint에서 거절되고 endpoint는 호출되지 않음. endpoint의 허용 목록 코드는 지움 | 완료 (2026-12-04) |
-| 4 | 요청 정보 전달 | entrypoint가 읽은 `model`, `stream`을 endpoint와 reactor가 컨텍스트 속성으로 읽음. body가 JSON이 아니어도 요청은 통과 | 대기 |
+| 4 | [요청 정보 전달](04-request-fields.md) | entrypoint가 읽은 `model`, `stream`을 endpoint와 reactor가 컨텍스트 속성으로 읽음. body가 JSON이 아니어도 요청은 통과 | 완료 (2026-12-04) |
 | 5 | reactor의 LLM 전용 처리 | 요청 한 건의 API, 플랜, 애플리케이션, 모델, 토큰 수가 한 줄로 기록됨. 실패한 요청도 응답은 그대로 감 | 대기 |
 | 6 | gateway-home 반영과 정리 | 템플릿 변경과 세 zip 추가는 1~2단계에서 마침. `/llm`, `/echo` 스모크 통과. 세 플러그인의 역할 경계 정리 | 대기 |
 
