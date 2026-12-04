@@ -16,6 +16,7 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 
 - 작성일: 2026-11-24 (같은 날 최종 목표 기준으로 재구성)
 - 수정: 2026-11-30 (Phase 3에 통합 LLM Gateway 플러그인 추가, 이후 Phase 번호를 하나씩 미룸)
+- 수정: 2026-12-03 (Phase 3에 사전 학습 추가: Policy·Flow, Plan·보안, Resource, EL·Secret)
 - 기준 브랜치: `chore/gateway-only` (upstream `2b0ebc04e76` 기반)
 
 ## 로드맵
@@ -240,7 +241,7 @@ Ollama는 `Authorization` 헤더를 확인하지 않습니다. 그래서 (a)는 
 
 ## Phase 3: 통합 LLM Gateway (reactor + entrypoint + endpoint)
 
-Phase 2의 endpoint 플러그인에 **reactor와 entrypoint 플러그인을 더해**, `type: LLM_PROXY`인 API를 LLM Gateway 전용 경로로 처리합니다. Phase 2처럼 플러그인을 하나씩 붙이고, 붙일 때마다 자동 테스트와 curl로 검증합니다. 단계별 상세 계획은 Phase 2가 끝난 뒤 `docs/plans/`에 따로 씁니다.
+Phase 2의 endpoint 플러그인에 **reactor와 entrypoint 플러그인을 더해**, `type: LLM_PROXY`인 API를 LLM Gateway 전용 경로로 처리합니다. Phase 2처럼 플러그인을 하나씩 붙이고, 붙일 때마다 자동 테스트와 curl로 검증합니다. 단계별 상세 계획은 [docs/plans/llm-gw-phase3](plans/llm-gw-phase3/README.md)에 있습니다.
 
 ### 왜 플러그인을 나누나
 
@@ -258,6 +259,39 @@ Phase 2에서는 endpoint 하나가 클라이언트 쪽 일(경로 허용 목록
 - `DefaultApiReactorFactory`는 `AbstractApiReactorFactory`를 상속하고, `canCreate()`에서 `PROXY` 타입만 받습니다. LLM reactor는 이 구조를 재사용할 수 있는지부터 확인합니다.
 - entrypoint 플러그인의 공개 예제는 `gravitee-apim-plugin-entrypoint-http-proxy`(main 코드 약 160줄)입니다. `matches(ctx)`, `handleRequest(ctx)`, `handleResponse(ctx)`를 구현합니다.
 - tests-sdk는 `configureReactors(...)`로 테스트에서 reactor 플러그인을 등록할 수 있습니다(`GatewayRunner.registerReactors`).
+
+### 사전 학습: reactor 체인 안쪽의 기능
+
+reactor를 상속해 재사용하면 아래 기능이 `LLM_PROXY` API에도 그대로 따라옵니다. 지금 gateway-home에는 정책이 `policy-keyless` 하나뿐이고 resource 플러그인은 없습니다. 그래서 이 기능들은 아직 실제로 동작하는 것을 본 적이 없습니다. 진행 순서 1단계 전에 네 주제를 코드로 확인하고, 그 결과를 `docs/gateway-internals/` 05편 이후로 정리합니다. 정리한 내용은 아래 "먼저 쓸 테스트" 5번과 열린 질문(사용량 기록 위치, 계약을 entrypoint에 둘지 policy에 둘지)의 근거로 씁니다.
+
+| 주제 | 확인할 것 | 시작점 (V4 reactive) | Phase 3와의 관계 |
+|---|---|---|---|
+| **Policy · Flow** | flow 선택(경로, 메서드, EL 조건, best-match), 정책 체인 생성과 캐시, 정책 플러그인 로딩, 조건부 정책 | `FlowChain`, `FlowChainFactory`, `FlowResolverFactory`, `HttpPolicyChainFactory`(v4), `AbstractPolicyManager`, `PolicyLoader`, `HttpPolicyFactory` | rate limit이나 토큰 quota 같은 LLM 기능을 정책으로 둘지, entrypoint나 reactor에 둘지 판단하는 근거 |
+| **Plan · 보안 체인 · Subscription** | 플랜 순서, 토큰 추출, selection rule, 구독 검증, 401/503 분기, 호출자 속성(plan, application, subscription) | `HttpSecurityChain`(v4), `AbstractSecurityChain`, `AbstractSecurityPlan`, `HttpSecurityPlanFactory`, `SecurityPolicyFactory`, `SubscriptionCacheService`, `ApiKeyCacheService` | 사용량을 **소비자별로** 기록하고 제한하려면 호출자 식별이 먼저 있어야 함. 테스트 5번(Keyless, API Key) |
+| **Resource** | resource 플러그인 로딩과 생명주기(reactor `doStart`의 첫 단계), 정책이 이름으로 resource를 가져오는 방법 | `gravitee-apim-gateway-resource`, `ResourceManager` | 응답 캐시, 외부 인증 서버를 붙일 때 필요 |
+| **EL · Secret** | `TemplateEngine`과 `TemplateVariableProvider`, 배포 시점 평가(`evalNow`)와 요청 시점 평가의 차이, secret 참조 | `ctx.getTemplateEngine()`, `*ConfigurationEvaluator`, `ContentTemplateVariableProvider`, gravitee-node secrets | `LLM_PROXY`에서 빠지는 `{#request.content}` 처리(위험 요소), provider 키를 평문 설정에서 빼기(Phase 5) |
+
+먼저 확인한 사실은 다음과 같습니다(2026-12-03, 코드로 확인).
+- **flow는 REQUEST 단계에서 고른 것을 RESPONSE 단계에서 다시 씁니다.** `FlowChain`이 고른 flow를 `flow.<chainId>` 내부 속성에 저장해 둡니다. 그래서 응답 단계에서는 조건을 다시 평가하지 않습니다.
+- **정책 체인은 flow와 단계(phase)마다 한 번 만들어 캐시합니다.** 캐시는 최대 15개이고, 1시간 동안 쓰지 않으면 비웁니다. 정책 인스턴스는 요청마다 새로 만들지 않습니다.
+- **API가 쓰는 정책의 플러그인이 없으면 배포가 실패합니다.**
+  1. `PolicyLoader.load`가 `IllegalStateException`을 던집니다.
+  2. reactor가 시작에 실패합니다.
+  3. 경로가 등록되지 않아 요청은 **404**를 받습니다.
+  - 정책 단계를 건너뛰고 통과시키는 방식(fail-open)이 아닙니다.
+- **플랜의 보안 타입도 정책입니다.** v4 `Api.policies()`가 플랜의 `security.type`(예: `key-less`)을 정책 의존성으로 추가합니다. 그래서 keyless 플랜만 써도 `policy-keyless` zip이 반드시 필요합니다.
+- **보안 체인은 플랜을 순서대로 하나씩 시도합니다.**
+  1. 플랜을 보안 정책의 `order()`로 정렬합니다.
+  2. 각 플랜은 토큰 추출 → selection rule(EL) → 구독 검증을 거칩니다. 처음 통과한 플랜을 실행합니다.
+  3. 통과한 플랜이 없으면 **401** `GATEWAY_PLAN_UNRESOLVABLE`입니다.
+  4. 플랜 판별 중 예외가 나면 **503** `GATEWAY_PLAN_RESOLUTION_FAILURE`입니다.
+  - 통과한 플랜은 `ATTR_PLAN`, `ATTR_APPLICATION`, `ATTR_SUBSCRIPTION_ID`를 남깁니다. plan flow와 사용량 기록은 이 값을 씁니다.
+- **구독과 API 키는 메모리 캐시에서 찾습니다.** `SubscriptionCacheService`와 `ApiKeyCacheService`가 이 캐시입니다. 캐시는 sync의 `SubscriptionDeployer`와 `ApiKeyDeployer`가 채웁니다. local sync에서는 `apis/*.json`의 `subscriptions`와 `apiKeys`가 출처입니다. 요청을 처리하는 동안 DB를 조회하지 않습니다.
+
+완료 기준
+- [ ] 네 주제를 `docs/gateway-internals/` 05편 이후로 정리함(코드 근거 포함)
+- [ ] gateway-home에서 API Key 플랜과 정책 하나(Maven Central zip)를 붙여 `/echo`로 실제 동작을 확인함
+- [ ] 열린 질문 중 "사용량 기록 위치"와 "계약 위치"에 대한 의견을 적음
 
 ### 진행 순서
 
