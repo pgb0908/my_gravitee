@@ -17,6 +17,7 @@ package io.gravitee.plugin.entrypoint.llm.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,6 +26,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.gravitee.common.http.HttpMethod;
+import io.gravitee.gateway.api.buffer.Buffer;
 import io.gravitee.gateway.reactive.api.ApiType;
 import io.gravitee.gateway.reactive.api.ConnectorMode;
 import io.gravitee.gateway.reactive.api.ExecutionFailure;
@@ -32,6 +34,7 @@ import io.gravitee.gateway.reactive.api.ListenerType;
 import io.gravitee.gateway.reactive.api.context.http.HttpExecutionContext;
 import io.gravitee.gateway.reactive.api.context.http.HttpRequest;
 import io.reactivex.rxjava3.core.Completable;
+import io.reactivex.rxjava3.core.Single;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,6 +75,7 @@ class LlmProxyEntrypointConnectorTest {
     @CsvSource({ "POST, /v1/chat/completions", "GET, /v1/models" })
     void should_let_the_allowed_openai_operations_through(String method, String path) {
         givenRequest(HttpMethod.valueOf(method), path);
+        givenBody("");
 
         cut.handleRequest(ctx).test().assertComplete();
 
@@ -108,6 +112,29 @@ class LlmProxyEntrypointConnectorTest {
     }
 
     @Test
+    void should_expose_the_model_and_the_stream_flag_of_the_request_body_as_attributes() {
+        givenRequest(HttpMethod.POST, "/v1/chat/completions");
+        givenBody("{\"model\":\"gpt-4o\",\"stream\":true,\"messages\":[]}");
+
+        cut.handleRequest(ctx).test().assertComplete();
+
+        verify(ctx).setAttribute(LlmProxyEntrypointConnector.ATTR_MODEL, "gpt-4o");
+        verify(ctx).setAttribute(LlmProxyEntrypointConnector.ATTR_STREAM, true);
+    }
+
+    @Test
+    void should_let_a_body_that_is_not_json_through_without_attributes() {
+        givenRequest(HttpMethod.POST, "/v1/chat/completions");
+        givenBody("not json");
+        when(ctx.withLogger(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        cut.handleRequest(ctx).test().assertComplete();
+
+        verify(ctx, never()).setAttribute(anyString(), any());
+        verify(ctx, never()).interruptWith(any());
+    }
+
+    @Test
     void should_pass_the_response_through_unchanged() {
         cut.handleResponse(ctx).test().assertComplete();
     }
@@ -116,6 +143,10 @@ class LlmProxyEntrypointConnectorTest {
         when(ctx.request()).thenReturn(request);
         when(request.method()).thenReturn(method);
         when(request.pathInfo()).thenReturn(pathInfo);
+    }
+
+    private void givenBody(String body) {
+        when(request.bodyOrEmpty()).thenReturn(Single.just(Buffer.buffer(body)));
     }
 
     private ExecutionFailure interruption() {

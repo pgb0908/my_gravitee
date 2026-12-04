@@ -16,6 +16,7 @@
 package io.gravitee.plugin.entrypoint.llm.proxy;
 
 import io.gravitee.common.http.HttpMethod;
+import io.gravitee.gateway.api.buffer.Buffer;
 import io.gravitee.gateway.reactive.api.ApiType;
 import io.gravitee.gateway.reactive.api.ConnectorMode;
 import io.gravitee.gateway.reactive.api.ExecutionFailure;
@@ -24,17 +25,23 @@ import io.gravitee.gateway.reactive.api.connector.entrypoint.sync.HttpEntrypoint
 import io.gravitee.gateway.reactive.api.context.http.HttpExecutionContext;
 import io.reactivex.rxjava3.core.Completable;
 import java.util.Set;
+import lombok.CustomLog;
 
 /**
  * Client side of an LLM_PROXY API: it holds the OpenAI contract offered to clients, so that every provider endpoint
  * gets the same one. The endpoint is selected by API type, so only LLM_PROXY endpoints such as {@code llm-openai}
  * can serve the requests this entrypoint accepts.
  */
+@CustomLog
 public class LlmProxyEntrypointConnector extends HttpEntrypointSyncConnector {
 
     static final Set<ConnectorMode> SUPPORTED_MODES = Set.of(ConnectorMode.REQUEST_RESPONSE);
     static final ListenerType SUPPORTED_LISTENER_TYPE = ListenerType.HTTP;
     static final ApiType SUPPORTED_API = ApiType.LLM_PROXY;
+    /** Context attribute holding the {@code model} of the request body, when it is a string. */
+    public static final String ATTR_MODEL = "llm.model";
+    /** Context attribute holding the {@code stream} flag of the request body, when the client sent it. */
+    public static final String ATTR_STREAM = "llm.stream";
     private static final String PATH_NOT_ALLOWED_KEY = "LLM_PATH_NOT_ALLOWED";
     private static final String ENTRYPOINT_ID = "llm-proxy";
     private static final String APPLICATION_JSON = "application/json";
@@ -75,7 +82,12 @@ public class LlmProxyEntrypointConnector extends HttpEntrypointSyncConnector {
         final HttpMethod method = ctx.request().method();
         final String path = path(ctx.request().pathInfo());
         if (AllowedOperations.isAllowed(method, path)) {
-            return Completable.complete();
+            // The Gateway caches a buffered request body, so the endpoint still reads it in full.
+            return ctx
+                .request()
+                .bodyOrEmpty()
+                .doOnSuccess(body -> exposeRequestFields(ctx, body))
+                .ignoreElement();
         }
         return ctx.interruptWith(
             new ExecutionFailure(404)
@@ -88,6 +100,23 @@ public class LlmProxyEntrypointConnector extends HttpEntrypointSyncConnector {
     @Override
     public Completable handleResponse(final HttpExecutionContext ctx) {
         return Completable.complete();
+    }
+
+    private static void exposeRequestFields(HttpExecutionContext ctx, Buffer body) {
+        if (body.length() == 0) {
+            return;
+        }
+        ChatRequest.parse(body.getBytes()).ifPresentOrElse(
+            request -> {
+                if (request.model() != null) {
+                    ctx.setAttribute(ATTR_MODEL, request.model());
+                }
+                if (request.stream() != null) {
+                    ctx.setAttribute(ATTR_STREAM, request.stream());
+                }
+            },
+            () -> ctx.withLogger(log).debug("The request body is not a JSON object, {} and {} are left unset", ATTR_MODEL, ATTR_STREAM)
+        );
     }
 
     private static String path(String pathInfo) {

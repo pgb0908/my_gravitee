@@ -45,6 +45,19 @@ The response is `application/json` when the client accepts `application/json` or
 
 The check runs after the plan security and before the API flows. A request without valid credentials is therefore refused by its plan first, and a refused operation never runs the API policies.
 
+=== Request attributes
+
+For an allowed operation, the entrypoint reads the request body and puts two of its fields on the execution context, for the API flows, the endpoint and the reactor:
+
+|===
+|Attribute | Value | Set when
+
+|`llm.model` | the `model` field | the body is a JSON object whose `model` is a string
+|`llm.stream` | the `stream` field (boolean) | the body is a JSON object whose `stream` is a boolean
+|===
+
+A body that is not a JSON object, or a field of another type, is not refused: the attribute is left unset and the request reaches the endpoint unchanged. An absent `llm.stream` means the client did not send the flag; the OpenAI default is `false`.
+
 === Errors
 
 |===
