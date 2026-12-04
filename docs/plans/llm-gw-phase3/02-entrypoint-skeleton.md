@@ -59,4 +59,7 @@ README의 제약 1(entrypoint와 endpoint의 `supportedApi()`가 같아야 endpo
 
 ## 코드 변경 기록
 
-커밋 전입니다.
+| 커밋 | 내용 |
+|---|---|
+| `afab1c1545` | entrypoint 모듈, `llm-openai`의 `supportedApi`와 pom·README, reactor 모듈로 옮긴 Gateway 테스트, gateway-home 스크립트·템플릿·README |
+| `e842a3c78b` | 이 문서, Phase 3 README의 상태, 1단계 문서의 커밋 해시와 시행착오 |
