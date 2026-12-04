@@ -45,7 +45,6 @@ import io.gravitee.definition.model.v4.Api;
 import io.gravitee.gateway.reactive.reactor.v4.reactor.ReactorFactory;
 import io.gravitee.gateway.reactor.ReactableApi;
 import io.gravitee.plugin.endpoint.EndpointConnectorPlugin;
-import io.gravitee.plugin.endpoint.llm.openai.LlmOpenAiEndpointConnector;
 import io.gravitee.plugin.endpoint.llm.openai.LlmOpenAiEndpointConnectorFactory;
 import io.gravitee.plugin.entrypoint.EntrypointConnectorPlugin;
 import io.gravitee.plugin.entrypoint.llm.proxy.LlmProxyEntrypointConnectorFactory;
@@ -76,24 +75,24 @@ class LlmProxyApiGatewayTest extends AbstractGatewayTest {
         "\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":\"stop\"}]," +
         "\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":1,\"total_tokens\":4}}";
 
-    private final Logger connectorLogger = (Logger) LoggerFactory.getLogger(LlmOpenAiEndpointConnector.class);
-    private ListAppender<ILoggingEvent> connectorLogs;
-    private Level connectorLoggerLevel;
+    private final Logger usageLogger = (Logger) LoggerFactory.getLogger(LlmUsageProcessor.class);
+    private ListAppender<ILoggingEvent> usageLogs;
+    private Level usageLoggerLevel;
 
     @BeforeEach
-    void capture_connector_logs() {
-        connectorLoggerLevel = connectorLogger.getLevel();
-        connectorLogger.setLevel(Level.INFO);
+    void capture_usage_logs() {
+        usageLoggerLevel = usageLogger.getLevel();
+        usageLogger.setLevel(Level.INFO);
         // A new appender per test: the gateway test SDK keeps one test instance for the whole class.
-        connectorLogs = new ListAppender<>();
-        connectorLogs.start();
-        connectorLogger.addAppender(connectorLogs);
+        usageLogs = new ListAppender<>();
+        usageLogs.start();
+        usageLogger.addAppender(usageLogs);
     }
 
     @AfterEach
-    void release_connector_logs() {
-        connectorLogger.detachAppender(connectorLogs);
-        connectorLogger.setLevel(connectorLoggerLevel);
+    void release_usage_logs() {
+        usageLogger.detachAppender(usageLogs);
+        usageLogger.setLevel(usageLoggerLevel);
     }
 
     @Override
@@ -241,6 +240,10 @@ class LlmProxyApiGatewayTest extends AbstractGatewayTest {
             )
         );
         assertThat(wiremock.getAllServeEvents()).isEmpty();
+        assertThat(usageLines()).containsExactly(
+            "llm.usage api=llm-api plan=default_plan application=1 status=404 stream=- " +
+                "requested_model=- model=- prompt_tokens=- completion_tokens=- total_tokens=-"
+        );
     }
 
     @Test
@@ -252,17 +255,20 @@ class LlmProxyApiGatewayTest extends AbstractGatewayTest {
     }
 
     @Test
-    void should_log_the_model_and_token_usage_of_a_chat_completion(HttpClient httpClient) {
+    void should_log_one_usage_line_with_the_model_and_token_usage_of_a_chat_completion(HttpClient httpClient) {
         wiremock.stubFor(post("/v1/chat/completions").willReturn(okJson(CHAT_RESPONSE)));
 
         GatewayAnswer answer = send(httpClient, HttpMethod.POST, "/llm/v1/chat/completions", CHAT_REQUEST);
 
         assertThat(answer.body()).isEqualTo(CHAT_RESPONSE);
-        assertThat(usageLines()).containsExactly("llm.usage api=llm-api model=m prompt_tokens=3 completion_tokens=1 total_tokens=4");
+        assertThat(usageLines()).containsExactly(
+            "llm.usage api=llm-api plan=default_plan application=1 status=200 stream=- " +
+                "requested_model=m model=m prompt_tokens=3 completion_tokens=1 total_tokens=4"
+        );
     }
 
     @Test
-    void should_relay_a_response_without_usage_unchanged_and_log_no_usage(HttpClient httpClient) {
+    void should_relay_a_response_without_usage_unchanged_and_log_a_line_without_tokens(HttpClient httpClient) {
         wiremock.stubFor(get("/v1/models").willReturn(okJson("{\"object\":\"list\",\"data\":[]}")));
         wiremock.stubFor(
             post("/v1/chat/completions").willReturn(
@@ -277,7 +283,12 @@ class LlmProxyApiGatewayTest extends AbstractGatewayTest {
         assertThat(models.body()).isEqualTo("{\"object\":\"list\",\"data\":[]}");
         assertThat(failure.status()).isEqualTo(500);
         assertThat(failure.body()).isEqualTo("internal error, not json");
-        assertThat(usageLines()).isEmpty();
+        assertThat(usageLines()).containsExactly(
+            "llm.usage api=llm-api plan=default_plan application=1 status=200 stream=- " +
+                "requested_model=- model=- prompt_tokens=- completion_tokens=- total_tokens=-",
+            "llm.usage api=llm-api plan=default_plan application=1 status=500 stream=- " +
+                "requested_model=m model=- prompt_tokens=- completion_tokens=- total_tokens=-"
+        );
     }
 
     @Test
@@ -286,10 +297,14 @@ class LlmProxyApiGatewayTest extends AbstractGatewayTest {
         GatewayAnswer answer = send(httpClient, HttpMethod.POST, "/llm-unreachable/v1/chat/completions", CHAT_REQUEST);
 
         assertThat(answer.status()).isEqualTo(502);
+        assertThat(usageLines()).containsExactly(
+            "llm.usage api=llm-api-unreachable plan=default_plan application=1 status=502 stream=- " +
+                "requested_model=m model=- prompt_tokens=- completion_tokens=- total_tokens=-"
+        );
     }
 
     private List<String> usageLines() {
-        return connectorLogs.list
+        return usageLogs.list
             .stream()
             .map(ILoggingEvent::getFormattedMessage)
             .filter(line -> line.startsWith("llm.usage"))

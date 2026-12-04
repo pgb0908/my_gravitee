@@ -5,7 +5,7 @@
 The *LLM OpenAI Endpoint Connector* relays OpenAI-compatible requests (OpenAI, a local Ollama, ...) to a provider. Unlike a plain HTTP proxy, it:
 
 * injects the provider API key, so that clients never hold it;
-* logs the model and the token usage of each response.
+* reads the model and the token usage of each response, for the `llm-proxy` reactor to log.
 
 This endpoint works at *request and response* level and supports APIs of type `LLM_PROXY` only. The Gateway selects an endpoint whose API type matches the entrypoint's, so this endpoint serves the _LLM Proxy Entrypoint Connector_ (`llm-proxy`) and never a plain HTTP proxy entrypoint. Running an `LLM_PROXY` API also needs the `llm-proxy` reactor plugin.
 
@@ -68,17 +68,22 @@ Only the client `Content-Type` and `Accept` headers are forwarded. The client `A
 
 The provider status, `Content-Type` and body are returned to the client unchanged, error responses included.
 
-=== Usage log
+=== Usage attributes
 
-When the provider answers with JSON that holds a textual `model` and the integer `usage.prompt_tokens`, `usage.completion_tokens` and `usage.total_tokens`, the connector logs one INFO line with the logger `io.gravitee.plugin.endpoint.llm.openai.LlmOpenAiEndpointConnector`:
+When the provider answers with JSON that holds a textual `model` and the integer `usage.prompt_tokens`, `usage.completion_tokens` and `usage.total_tokens`, the connector sets these execution context attributes:
 
-----
-llm.usage api=<API id> model=<model> prompt_tokens=<n> completion_tokens=<n> total_tokens=<n>
-----
+|===
+|Attribute | Type | Value
 
-* Prompts, completions and keys are never logged.
-* Control characters in the model name are replaced with `_`, so that a model name cannot forge log lines.
-* Responses without usage, non-JSON responses and streamed (`text/event-stream`) responses log nothing and are relayed unchanged.
+|`llm.response.model` | String | the model the provider answered with
+|`llm.usage.prompt_tokens` | Long | `usage.prompt_tokens`
+|`llm.usage.completion_tokens` | Long | `usage.completion_tokens`
+|`llm.usage.total_tokens` | Long | `usage.total_tokens`
+|===
+
+* Control characters in the model name are replaced with `_`.
+* Responses without usage, non-JSON responses and streamed (`text/event-stream`) responses set none of them and are relayed unchanged.
+* The connector logs nothing itself: the `llm-proxy` reactor writes one `llm.usage` line per request.
 
 === Errors
 

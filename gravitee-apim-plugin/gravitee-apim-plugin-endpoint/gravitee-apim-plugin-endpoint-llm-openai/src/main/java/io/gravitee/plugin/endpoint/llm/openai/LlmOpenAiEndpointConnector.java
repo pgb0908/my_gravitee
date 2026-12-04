@@ -20,7 +20,6 @@ import io.gravitee.gateway.reactive.api.ApiType;
 import io.gravitee.gateway.reactive.api.ConnectorMode;
 import io.gravitee.gateway.reactive.api.ExecutionFailure;
 import io.gravitee.gateway.reactive.api.connector.endpoint.sync.HttpEndpointSyncConnector;
-import io.gravitee.gateway.reactive.api.context.ContextAttributes;
 import io.gravitee.gateway.reactive.api.context.http.HttpExecutionContext;
 import io.gravitee.gateway.reactive.api.context.http.HttpRequest;
 import io.gravitee.gateway.reactive.api.context.http.HttpResponse;
@@ -46,6 +45,12 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
     // The Gateway picks the endpoint whose API type equals the entrypoint's: only llm-proxy entrypoints reach the provider.
     static final ApiType SUPPORTED_API = ApiType.LLM_PROXY;
     static final Set<ConnectorMode> SUPPORTED_MODES = Set.of(ConnectorMode.REQUEST_RESPONSE);
+    /** Context attribute holding the model the provider answered with. */
+    public static final String ATTR_RESPONSE_MODEL = "llm.response.model";
+    /** Context attributes holding the token counts of the provider answer, as {@code Long}. */
+    public static final String ATTR_PROMPT_TOKENS = "llm.usage.prompt_tokens";
+    public static final String ATTR_COMPLETION_TOKENS = "llm.usage.completion_tokens";
+    public static final String ATTR_TOTAL_TOKENS = "llm.usage.total_tokens";
     static final String PROVIDER_UNREACHABLE_KEY = "LLM_PROVIDER_UNREACHABLE";
     private static final String ENDPOINT_ID = "llm-openai";
     private static final String CONTENT_TYPE = "Content-Type";
@@ -93,7 +98,7 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
             )
             .doOnSuccess(answer -> {
                 writeResponse(ctx.response(), answer);
-                logUsage(ctx, answer);
+                exposeUsage(ctx, answer);
             })
             .ignoreElement()
             .onErrorResumeNext(error -> {
@@ -140,19 +145,14 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
         return queryStart < 0 ? path(request) : path(request) + uri.substring(queryStart);
     }
 
-    private static void logUsage(HttpExecutionContext ctx, ProviderAnswer answer) {
-        Usage.from(answer.contentType(), answer.body()).ifPresent(usage ->
-            ctx
-                .withLogger(log)
-                .info(
-                    "llm.usage api={} model={} prompt_tokens={} completion_tokens={} total_tokens={}",
-                    ctx.<String>getAttribute(ContextAttributes.ATTR_API),
-                    usage.model(),
-                    usage.promptTokens(),
-                    usage.completionTokens(),
-                    usage.totalTokens()
-                )
-        );
+    // The llm-proxy reactor writes the usage line once the response is sent, so every request is logged, failed ones included.
+    private static void exposeUsage(HttpExecutionContext ctx, ProviderAnswer answer) {
+        Usage.from(answer.contentType(), answer.body()).ifPresent(usage -> {
+            ctx.setAttribute(ATTR_RESPONSE_MODEL, usage.model());
+            ctx.setAttribute(ATTR_PROMPT_TOKENS, usage.promptTokens());
+            ctx.setAttribute(ATTR_COMPLETION_TOKENS, usage.completionTokens());
+            ctx.setAttribute(ATTR_TOTAL_TOKENS, usage.totalTokens());
+        });
     }
 
     private static void writeResponse(HttpResponse response, ProviderAnswer answer) {

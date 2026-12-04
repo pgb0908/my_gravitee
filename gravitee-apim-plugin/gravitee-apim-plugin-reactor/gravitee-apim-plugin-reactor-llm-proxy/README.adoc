@@ -1,0 +1,30 @@
+= LLM Proxy Reactor
+
+== Description
+
+The *LLM Proxy Reactor* runs V4 APIs of type `LLM_PROXY` that have an HTTP listener. It runs them with the same steps as a V4 proxy API (security and plans, flows and policies, endpoint invocation) and adds one usage log line per request.
+
+It needs the `llm-proxy` entrypoint and the `llm-openai` endpoint plugins.
+
+=== Usage log
+
+Once the response is ready, whichever way the request ended (success, provider error, refused path, missing key, unreachable provider), the reactor logs one INFO line with the logger `io.gravitee.plugin.reactor.llm.proxy.LlmUsageProcessor`:
+
+----
+llm.usage api=<API id> plan=<plan id> application=<application id> status=<status> stream=<true|false> requested_model=<model> model=<model> prompt_tokens=<n> completion_tokens=<n> total_tokens=<n>
+----
+
+|===
+|Field | Source
+
+|`api` | the API id
+|`plan`, `application` | the plan and the application the security chain resolved. A keyless plan sets the application to `1`
+|`status` | the response status sent to the client
+|`stream`, `requested_model` | `llm.stream` and `llm.model`, set by the `llm-proxy` entrypoint from the request body
+|`model`, `*_tokens` | `llm.response.model` and `llm.usage.*`, set by the `llm-openai` endpoint from the provider answer
+|===
+
+* A missing value is written `-`: for example the token counts of a failed or streamed request, or the plan of a request refused with 401.
+* Spaces and control characters in a value are replaced with `_`, so that a value cannot forge a field or a line.
+* Prompts, completions, keys and the subscription id are never logged. A keyless plan sets the subscription id to the client address.
+* Writing the line never fails the request: an error is logged as a warning and the response is sent unchanged.
