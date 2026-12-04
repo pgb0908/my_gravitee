@@ -174,7 +174,7 @@ flowchart LR
 ## 8. 설계할 때 주의할 것
 
 - **keyless 플랜을 함께 두면 키 없는 요청이 그쪽으로 갑니다.** 플랜은 "처음 통과한 하나"이므로, 키를 빠뜨린 요청도 401이 아니라 keyless 플랜으로 처리됩니다. 소비자를 구분해야 하는 API에는 keyless 플랜을 두지 않습니다.
-- **keyless 플랜은 구독을 확인하지 않습니다.** 그래서 구독 확인 단계에서는 `application`, `user-id`가 남지 않습니다. keyless 정책이 따로 채우는지는 확인하지 않았습니다.
+- **keyless 플랜은 구독을 확인하지 않습니다.** 그래서 구독 확인 단계에서는 `application`, `user-id`가 남지 않습니다. 대신 keyless 정책이 채웁니다. gateway-home의 keyless 플랜 요청은 `application=1`로 기록됐습니다([Phase 3 5단계](../plans/llm-gw-phase3/05-usage-log.md)). tests-sdk의 `KeylessPolicy`는 `user-id`에 클라이언트 IP를 넣습니다. 실제 keyless 정책의 `user-id` 값은 확인하지 않았습니다.
 - **소비자별 제한은 플랜 flow에 둡니다.** API flow는 모든 플랜에 공통입니다.
 - **로컬 파일의 키는 평문입니다.** `apis/*.json`에 실제 키를 쓰면 그대로 남습니다. 실습에서는 `local-demo-key` 같은 의미 없는 값을 썼습니다.
 

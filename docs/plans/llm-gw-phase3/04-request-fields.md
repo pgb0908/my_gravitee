@@ -59,4 +59,7 @@
 
 ## 코드 변경 기록
 
-커밋 전입니다.
+| 커밋 | 내용 |
+|---|---|
+| `2a4dbef865` | feat: requested model과 stream을 컨텍스트 속성으로 남김 |
+| `f4f51dacf5` | docs: 4단계 기록 |

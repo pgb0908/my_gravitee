@@ -47,7 +47,7 @@ PLAN.md의 "사전 학습"(Policy·Flow, Plan·보안, Resource, EL·Secret) 중
 | 2 | [entrypoint `llm-proxy` 뼈대](02-entrypoint-skeleton.md) | entrypoint를 `llm-proxy`로 바꿔도 Phase 2 테스트가 통과함. 두 플러그인의 `supportedApi()`를 `LLM_PROXY`로 맞춤 | 완료 (2026-12-04) |
 | 3 | [클라이언트 계약을 entrypoint로 옮김](03-client-contract.md) | 허용 목록 밖 경로가 entrypoint에서 거절되고 endpoint는 호출되지 않음. endpoint의 허용 목록 코드는 지움 | 완료 (2026-12-04) |
 | 4 | [요청 정보 전달](04-request-fields.md) | entrypoint가 읽은 `model`, `stream`을 endpoint와 reactor가 컨텍스트 속성으로 읽음. body가 JSON이 아니어도 요청은 통과 | 완료 (2026-12-04) |
-| 5 | reactor의 LLM 전용 처리 | 요청 한 건의 API, 플랜, 애플리케이션, 모델, 토큰 수가 한 줄로 기록됨. 실패한 요청도 응답은 그대로 감 | 대기 |
+| 5 | [reactor의 LLM 전용 처리: 사용량 기록](05-usage-log.md) | 요청 한 건의 API, 플랜, 애플리케이션, 모델, 토큰 수가 한 줄로 기록됨. 실패한 요청도 응답은 그대로 감 | 완료 (2026-12-04) |
 | 6 | gateway-home 반영과 정리 | 템플릿 변경과 세 zip 추가는 1~2단계에서 마침. `/llm`, `/echo` 스모크 통과. 세 플러그인의 역할 경계 정리 | 대기 |
 
 단계 문서(`01-reactor-skeleton.md` 등)는 각 단계를 시작할 때 씁니다. 형식은 Phase 2와 같습니다. 끝에 **결과**, **코드 변경 기록**, **시행착오**를 둡니다.
@@ -79,8 +79,8 @@ PLAN.md의 "사전 학습"(Policy·Flow, Plan·보안, Resource, EL·Secret) 중
 
 | 질문 | 언제 정하나 | 지금의 후보 |
 |---|---|---|
-| reactor의 LLM 전용 처리를 어디에 거나. `buildApiReactor()`는 `DefaultApiReactor`를 직접 만들고, 그 생성자는 인자가 20개가 넘음 | 5단계 시작 전 | (a) `DefaultApiReactor` 하위 클래스를 만들어 응답 단계 뒤에 기록. (b) 실행기는 그대로 두고, reactor 플러그인이 API 정의에 없는 내부 정책이나 processor를 끼움. 코드를 더 보고 고름 |
-| 사용량 기록 위치 | 5단계 | endpoint가 응답 body에서 읽어 속성으로 넘기고, reactor가 요청이 끝날 때 한 번 기록. 기록 대상은 로그 한 줄에서 시작하고, v4 `Metrics.additionalMetrics`로 옮기는 것은 Phase 5 |
+| reactor의 LLM 전용 처리를 어디에 거나. `buildApiReactor()`는 `DefaultApiReactor`를 직접 만들고, 그 생성자는 인자가 20개가 넘음 | 5단계에서 정함 | `ApiProcessorChainFactory`를 상속해 after-handle processor를 하나 더하고, `buildApiReactor`를 재정의해 그 팩토리로 `DefaultApiReactor`를 만듦([5단계](05-usage-log.md)) |
+| 사용량 기록 위치 | 5단계에서 정함 | endpoint가 응답 body에서 읽어 속성으로 넘기고, reactor가 요청이 끝날 때 한 번 로그로 기록. v4 `Metrics.additionalMetrics`로 옮기는 것은 Phase 5 |
 | 클라이언트 계약을 entrypoint에 둘지 policy에 둘지 | 3단계 시작 전 | entrypoint(PLAN.md 결정). 정책은 API 정의에서 빠뜨릴 수 있지만 entrypoint는 `LLM_PROXY` API에서 늘 실행됨 |
 | 스트리밍 응답(SSE) | Phase 5 | 이 Phase에서는 구조가 막지 않는지만 확인 |
 
