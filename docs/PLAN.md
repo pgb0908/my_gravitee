@@ -289,9 +289,24 @@ reactor를 상속해 재사용하면 아래 기능이 `LLM_PROXY` API에도 그�
 - **구독과 API 키는 메모리 캐시에서 찾습니다.** `SubscriptionCacheService`와 `ApiKeyCacheService`가 이 캐시입니다. 캐시는 sync의 `SubscriptionDeployer`와 `ApiKeyDeployer`가 채웁니다. local sync에서는 `apis/*.json`의 `subscriptions`와 `apiKeys`가 출처입니다. 요청을 처리하는 동안 DB를 조회하지 않습니다.
 
 완료 기준
-- [ ] 네 주제를 `docs/gateway-internals/` 05편 이후로 정리함(코드 근거 포함)
-- [ ] gateway-home에서 API Key 플랜과 정책 하나(Maven Central zip)를 붙여 `/echo`로 실제 동작을 확인함
-- [ ] 열린 질문 중 "사용량 기록 위치"와 "계약 위치"에 대한 의견을 적음
+- [x] 네 주제를 `docs/gateway-internals/` 05편 이후로 정리함(코드 근거 포함): [05 Policy·Flow](gateway-internals/05-policy-flow.md), [06 Plan·보안](gateway-internals/06-plan-security.md), [07 Resource](gateway-internals/07-resource.md), [08 EL·Secret](gateway-internals/08-el-secret.md)
+- [x] gateway-home에서 API Key 플랜과 정책 하나(Maven Central zip)를 붙여 실제 동작을 확인함. `/echo` 대신 `LLM_PROXY` API(`/llm-key`)로 확인해 "먼저 쓸 테스트" 5번도 함께 봄(2026-12-04)
+- [x] 열린 질문 중 "사용량 기록 위치"와 "계약 위치"에 대한 의견을 적음(아래)
+
+사전 학습에서 새로 알게 된 것(2026-12-04)
+- **EL 조건 오류는 fail-open입니다.** flow 조건이 오류를 내면 그 flow를, step 조건이 오류를 내면 그 정책을 건너뛰고 계속합니다. 보안 정책에 조건을 붙이면 조건식 오류가 우회가 됩니다(05편).
+- **`LLM_PROXY` API에서는 `{#request.content}`, `{#request.jsonContent}`가 없습니다.** `DefaultApiReactorFactory`가 `type == PROXY`일 때만 body 변수 제공자를 넣고, 그 메서드는 `private`입니다. body 값은 entrypoint가 남긴 `llm.model`, `llm.stream` 속성으로 씁니다(08편).
+- **정책 zip의 API 타입 선언(`llm_proxy=REQUEST,RESPONSE` 등)은 Gateway가 보지 않습니다.** `llm_proxy`를 선언하지 않은 `api-key` 정책도 `LLM_PROXY` API에서 동작했습니다(05편).
+- **API Key 플랜이 `LLM_PROXY` API에서 동작합니다.** 키 없음과 틀린 키는 401, 올바른 키는 200이고 `plan`, `application`, `user-id` 속성이 응답 flow까지 남습니다. 보안 체인이 entrypoint보다 먼저라서, 허용 목록 밖 경로도 키가 없으면 404가 아니라 401입니다(06편).
+- **upstream에도 사용량 정책이 있습니다.** 로컬 Maven 저장소의 `gravitee-policy-ai-prompt-token-tracking` 2.0.0은 RESPONSE 단계에서 응답 body를 읽어 `long_llm-proxy_tokens-sent`, `long_llm-proxy_tokens-received`, `keyword_llm-proxy_model` 등을 analytics metrics에 넣습니다(zip을 javap로 확인).
+
+열린 질문에 대한 의견
+- **사용량 기록 위치**: endpoint가 응답에서 읽은 토큰 수와 모델을 속성으로 넘기고, **reactor가 요청이 끝날 때 한 줄로 기록**하는 쪽을 권합니다.
+  - 정책으로 두면 API 정의에서 빠뜨릴 수 있고, 요청이 중단되면 응답 단계 정책이 건너뛰어집니다(06편 7절의 404에 API flow 헤더가 없었던 것과 같음). 실패한 요청도 기록하려면 reactor가 맞습니다.
+  - 응답 body의 형식은 provider마다 다르므로 읽는 일은 endpoint에 둡니다.
+  - 기록에 넣을 값: API, `plan`, `application`, `user-id`(보안 체인), `llm.model`(요청), 응답의 모델과 토큰 수(endpoint), 상태 코드.
+  - upstream 정책처럼 analytics metrics에 넣는 것은 리포터를 붙일 때(Phase 5) 정합니다.
+- **클라이언트 계약 위치**: **entrypoint 유지**. 정책은 빠뜨리거나 조건을 붙일 수 있고 조건 오류는 fail-open이지만, entrypoint는 `LLM_PROXY` API에서 늘 실행됩니다. 보안 체인 다음에 실행되므로 인증 전의 요청에 경로 정보를 흘리지도 않습니다.
 
 ### 진행 순서
 
