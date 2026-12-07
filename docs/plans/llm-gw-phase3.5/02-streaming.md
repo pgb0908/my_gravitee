@@ -30,7 +30,7 @@
 
 | # | 테스트 | 종류 |
 |---|---|---|
-| 1 | 스트림 요청 body: `stream: true`이고 옵션이 없으면 `include_usage`를 넣음. 이미 `true`면 바이트 그대로. `stream`이 없거나 `false`, JSON이 아님, 빈 body는 바이트 그대로. `include_usage: false`는 `true`로 바꾸고 Gateway가 넣은 것으로 봄. 다른 필드는 유지 | 단위 (`StreamRequestTest`) |
+| 1 | 스트림 요청 body: `stream: true`이고 옵션이 없으면 `include_usage`를 넣음. 이미 `true`면 바이트 그대로. `stream`이 없거나 `false`, JSON이 아님, 빈 body는 바이트 그대로. `include_usage: false`는 `true`로 바꾸고 Gateway가 넣은 것으로 봄. 다른 필드는 유지 | 단위 (`ProviderRequestBodyTest`) |
 | 2 | SSE 이벤트 읽기: 사용량 이벤트가 한 청크에 있을 때, 두 청크에 걸칠 때, 없을 때, `[DONE]`만 있을 때, CRLF일 때. Gateway가 넣은 사용량 이벤트는 빼고, 아니면 유지. 내보낸 바이트를 이으면 (뺀 이벤트를 빼고) 입력과 같음 | 단위 (`SseUsageTapTest`) |
 | 3 | 첫 이벤트가 provider 응답이 끝나기 전에 클라이언트에 도착함. 테스트용 provider가 첫 이벤트를 보낸 뒤, 클라이언트가 그것을 받았다는 신호를 받아야 나머지를 보냄. Gateway가 모으면 첫 이벤트가 오지 않아 실패 | Gateway (`LlmProxyStreamingGatewayTest`) |
 | 4 | `stream: true` 요청: provider가 받은 body에 `include_usage: true`, 클라이언트 응답에 사용량 이벤트가 없음, 사용량 줄에 `stream=true`와 토큰 수 | Gateway |
@@ -41,7 +41,7 @@
 
 ## 결과 (2026-12-07)
 
-- endpoint 모듈 테스트 55개(새 `StreamRequestTest` 12개, `SseUsageTapTest` 8개 포함), 리액터 모듈 테스트 37개(새 `LlmProxyStreamingGatewayTest` 3개 포함), entrypoint 모듈 테스트 36개가 모두 통과. 기존 테스트는 고치지 않음.
+- endpoint 모듈 테스트 55개(새 `ProviderRequestBodyTest` 12개, `SseUsageTapTest` 8개 포함), 리액터 모듈 테스트 37개(새 `LlmProxyStreamingGatewayTest` 3개 포함), entrypoint 모듈 테스트 36개가 모두 통과. 기존 테스트는 고치지 않음.
 - 새 Gateway 테스트 3개는 바꾸기 전에 모두 실패함(첫 이벤트가 오지 않아 10초 타임아웃).
 - gateway-home(Ollama `qwen2.5:0.5b`): `stream: true` 요청의 청크가 약 0.6초 간격으로 하나씩 도착함. 응답에 사용량 이벤트가 없음. 사용량 줄: `llm.usage api=llm-api plan=keyless-plan application=1 status=200 stream=true requested_model=qwen2.5:0.5b model=qwen2.5:0.5b prompt_tokens=30 completion_tokens=10 total_tokens=40`. 스모크 6개 통과.
 
@@ -49,7 +49,7 @@
 
 | 파일 | 변경 |
 |---|---|
-| `StreamRequest` (endpoint, 새 파일) | 스트림 요청 body에 `stream_options.include_usage=true`를 넣고, Gateway가 넣었는지 기억함. 그 밖의 body는 바이트 그대로 |
+| `ProviderRequestBody` (endpoint, 새 파일) | 스트림 요청 body에 `stream_options.include_usage=true`를 넣고, Gateway가 넣었는지 기억함. 그 밖의 body는 바이트 그대로 |
 | `SseUsageTap` (endpoint, 새 파일) | SSE를 이벤트 단위로 내보내며 사용량 이벤트를 읽음. Gateway가 넣은 사용량 이벤트는 뺌 |
 | `Usage` | JSON 노드에서 읽는 `from(JsonNode)`를 나눔. 스트림 이벤트와 일반 응답이 같은 규칙을 씀 |
 | `ProviderClient`, `ProviderAnswer` | 응답 헤더를 받는 즉시 돌려주고, body는 `Flowable<byte[]>`로 흘림. 구독이 취소되면 provider 요청을 reset |

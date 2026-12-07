@@ -27,11 +27,11 @@ import java.io.IOException;
  *
  * @param usageAddedByGateway true when the client did not ask for the usage event, which must then not reach it
  */
-record StreamRequest(byte[] body, boolean usageAddedByGateway) {
+record ProviderRequestBody(byte[] body, boolean usageAddedByGateway) {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Never throws: a body that is not a streamed chat completion is sent as the client wrote it. */
-    static StreamRequest prepare(byte[] body) {
+    static ProviderRequestBody prepare(byte[] body) {
         final JsonNode root;
         try {
             root = JSON.readTree(body);
@@ -51,13 +51,13 @@ record StreamRequest(byte[] body, boolean usageAddedByGateway) {
         final ObjectNode streamOptions = options == null ? chat.putObject("stream_options") : (ObjectNode) options;
         streamOptions.put("include_usage", true);
         try {
-            return new StreamRequest(JSON.writeValueAsBytes(chat), true);
+            return new ProviderRequestBody(JSON.writeValueAsBytes(chat), true);
         } catch (JsonProcessingException e) {
             return unchanged(body);
         }
     }
 
-    private static StreamRequest unchanged(byte[] body) {
-        return new StreamRequest(body, false);
+    private static ProviderRequestBody unchanged(byte[] body) {
+        return new ProviderRequestBody(body, false);
     }
 }

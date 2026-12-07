@@ -95,10 +95,10 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
             .request()
             .bodyOrEmpty()
             .flatMapCompletable(body -> {
-                final StreamRequest streamRequest = StreamRequest.prepare(body.getBytes());
+                final ProviderRequestBody requestBody = ProviderRequestBody.prepare(body.getBytes());
                 return providerClient
-                    .send(ctx.getComponent(Vertx.class), providerCall(ctx.request(), streamRequest.body(), sharedConfiguration.getApiKey()))
-                    .flatMapCompletable(answer -> relay(ctx, answer, streamRequest.usageAddedByGateway()));
+                    .send(ctx.getComponent(Vertx.class), providerCall(ctx.request(), requestBody.body(), sharedConfiguration.getApiKey()))
+                    .flatMapCompletable(answer -> relay(ctx, answer, requestBody.usageAddedByGateway()));
             })
             .onErrorResumeNext(error -> {
                 ctx.withLogger(log).warn("Unable to reach the LLM provider at {}", configuration.getBaseUrl(), error);
