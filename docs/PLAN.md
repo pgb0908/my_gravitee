@@ -17,6 +17,7 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 - 작성일: 2026-11-24 (같은 날 최종 목표 기준으로 재구성)
 - 수정: 2026-11-30 (Phase 3에 통합 LLM Gateway 플러그인 추가, 이후 Phase 번호를 하나씩 미룸)
 - 수정: 2026-12-03 (Phase 3에 사전 학습 추가: Policy·Flow, Plan·보안, Resource, EL·Secret)
+- 수정: 2026-12-07 (Phase 3.5 추가: 독립 LLM 리액터와 Phase 5 항목 일부를 앞당김)
 - 기준 브랜치: `chore/gateway-only` (upstream `2b0ebc04e76` 기반)
 
 ## 로드맵
@@ -30,6 +31,7 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 │ Phase 2  llm-openai endpoint 플러그인 MVP  │      │          (외부 라이브러리 흡수의 첫 대상)  │
 │ Phase 3  통합 LLM Gateway 플러그인          │ ───▶ │ 이후     플러그인 API 독립, Spring 결정   │
 │          (reactor + entrypoint + endpoint) │      │                                         │
+│ Phase 3.5 독립 LLM 리액터와 LLM 기능        │      │                                         │
 │ Phase 4  덜 중요한 기능 걷어내기            │      │                                         │
 └──────────────────────────────────────────┘      └─────────────────────────────────────────┘
                Phase 5  LLM 기능 확장 (백로그. 두 단계와 병행할 수 있음)
@@ -40,6 +42,7 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 | 1 | 이 저장소 | V4 요청 경로와 endpoint connector 계약 이해 | 진행 중 |
 | 2 | 이 저장소 | `llm-openai` endpoint 플러그인 MVP. 이후 단계의 **회귀 테스트 안전망**도 함께 만듦 | 완료 (2026-11-30, [docs/plans/llm-gw](plans/llm-gw/README.md)) |
 | 3 | 이 저장소 | `LLM_PROXY` 타입 API를 맡는 **reactor, entrypoint 플러그인**을 더해 endpoint와 함께 통합 LLM Gateway로 동작시킴 | 대기 (Phase 2 이후) |
+| 3.5 | 이 저장소 | `DefaultApiReactor`를 쓰지 않는 **독립 LLM 리액터**를 두고, 진짜 스트리밍, 모델 기반 라우팅과 넘기기, 소비자별 토큰 한도를 붙임 | 계획 (2026-12-07, [docs/plans/llm-gw-phase3.5](plans/llm-gw-phase3.5/README.md)) |
 | 4 | 이 저장소 | 쓰지 않는 기능을 걷어내 재구성할 범위를 줄임 | 대기 |
 | 5 | 어디서든 | LLM 기능 확장 (스트리밍, 라우팅 등) | 백로그 |
 | 6 | 새 저장소 | gravitee-node를 내부 모듈로 흡수하고 축소 | 대기 (Phase 3 이후) |
@@ -343,6 +346,33 @@ reactor를 상속해 재사용하면 아래 기능이 `LLM_PROXY` API에도 그�
 
 ---
 
+## Phase 3.5: 독립 LLM 리액터와 LLM 기능
+
+Phase 3의 LLM 리액터는 `DefaultApiReactor`에 사용량 기록 단계 하나를 끼운 것입니다. 이 Phase에서는 LLM 전용 리액터 클래스(`LlmApiReactor`)를 따로 두고, 요청의 앞과 뒤를 함께 봐야 해서 리액터가 맡아야 하는 기능을 붙입니다. 단계별 계획은 [docs/plans/llm-gw-phase3.5](plans/llm-gw-phase3.5/README.md)에 있습니다.
+
+| 단계 | 내용 |
+|---|---|
+| 1 | 독립 리액터 `LlmApiReactor`. 기능은 더하지 않고, Phase 3 Gateway 테스트가 고치지 않은 채 통과해야 함 |
+| 2 | 진짜 스트리밍(SSE)과 스트림 응답의 토큰 집계 |
+| 3 | 모델 기반 라우팅과 장애 시 다른 provider로 넘기기 |
+| 4 | 소비자별 토큰 한도 |
+| 5 | gateway-home 반영과 문서 정리 |
+
+### 확정한 결정
+
+| 항목 | 결정 |
+|---|---|
+| 재사용 범위 | 인증, 플랜, 정책 흐름(조직 flow, 보안 체인, 플랜 flow, API flow)을 독립 리액터 안에서 그대로 씀(2026-12-07) |
+| 플러그인 경계 | entrypoint(클라이언트 계약)와 endpoint(provider 연결)는 계속 씀. 리액터는 둘을 조율함 |
+| 토큰 한도 저장 | 단일 노드 메모리. 저장소는 인터페이스 뒤에 두어 나중에 Redis로 바꿀 수 있게 함 |
+
+### 열린 질문
+
+- 플러그인은 `AbstractApiReactor`를 상속할 수 없음(생성자와 추상 메서드가 package-private). 코어의 접근 제한자를 바꿀지, `ApiReactor`를 직접 구현할지. 1단계에서 정함
+- 라우팅 표와 토큰 한도 설정을 어디에 둘지. API 정의 모델을 바꾸지 않는 위치(endpoint 그룹 설정, entrypoint 설정)가 후보. 3, 4단계에서 정함
+
+---
+
 ## Phase 4: 덜 중요한 기능 걷어내기
 
 새 Gateway로 가져갈 범위를 줄이는 단계입니다. 여기서 지운 것은 2단계에서 옮길 필요가 없습니다. 모듈별 분류는 `MODULES.md` 5절을 참고하세요.
@@ -367,13 +397,13 @@ reactor를 상속해 재사용하면 아래 기능이 `LLM_PROXY` API에도 그�
 
 Phase 2 이후 필요에 따라 진행합니다. 1단계와 2단계 어느 쪽에서 해도 됩니다.
 
-- 스트리밍(SSE) 중계
+- 스트리밍(SSE) 중계 (Phase 3.5로 앞당김)
 - 형식 변환이 필요한 provider (Anthropic 등)
-- 여러 provider와 모델 라우팅
-- 토큰 사용량 기반 제한 ((d)의 기록이 기반이 됨)
+- 여러 provider와 모델 라우팅 (Phase 3.5로 앞당김)
+- 토큰 사용량 기반 제한 ((d)의 기록이 기반이 됨) (Phase 3.5로 앞당김. 노드 사이 공유는 남음)
 - provider 오류 정규화 ((e))
 - 관리용 API, DB
-- provider 타임아웃, 재시도, 장애 시 다른 provider로 넘기기 (Phase 2에서 미룸)
+- provider 타임아웃, 재시도, 장애 시 다른 provider로 넘기기 (Phase 2에서 미룸) (Phase 3.5로 앞당김)
 - provider 키를 secret provider나 환경 변수에서 읽기 (Phase 2에서 미룸)
 - 사용량을 metrics 필드나 리포터로 내보내기, MDC로 요청 id 같은 요청 정보를 로그에 남기기 (Phase 2에서 미룸)
 
@@ -484,3 +514,4 @@ Phase 3이 끝난 뒤 시작합니다. 그때쯤이면 요청 경로와 기동 �
 | 2026-11-24 | 모듈 구성 문서 `MODULES.md` 추가 (`b844903ddcf`) |
 | 2026-11-24 | 최종 목표(새 Gateway)를 기준으로 계획 재구성. 2단계 결정(upstream 중단, 플러그인 호환 유지 후 단절, 단일 노드, Spring은 추후 결정)과 Phase 5 추가 (지금의 Phase 6) |
 | 2026-11-30 | Phase 2 완료 ([docs/plans/llm-gw](plans/llm-gw/README.md)). `llm-openai` endpoint 플러그인(중계, 인증 주입, 경로 허용 목록, 사용량 로그)과 스모크 스크립트. 새 Phase 3(reactor + entrypoint + endpoint 통합 LLM Gateway) 추가, 기존 Phase 3~5를 Phase 4~6으로 미룸 |
+| 2026-12-07 | Phase 3.5 계획 ([docs/plans/llm-gw-phase3.5](plans/llm-gw-phase3.5/README.md)). 독립 LLM 리액터와 스트리밍, 모델 라우팅과 넘기기, 토큰 한도를 Phase 5에서 앞당김 |
