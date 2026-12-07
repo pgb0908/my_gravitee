@@ -112,7 +112,7 @@ public class TcpApiReactor extends AbstractApiReactor {
     }
 
     @Override
-    ExecutionFailure noEntrypointFailure() {
+    protected ExecutionFailure noEntrypointFailure() {
         return new ExecutionFailure().message(NO_ENTRYPOINT_FAILURE_MESSAGE);
     }
 
@@ -138,7 +138,7 @@ public class TcpApiReactor extends AbstractApiReactor {
     }
 
     @Override
-    Completable onTimeout(MutableExecutionContext ctx) {
+    protected Completable onTimeout(MutableExecutionContext ctx) {
         return ctx.interruptWith(new ExecutionFailure().key(REQUEST_TIMEOUT_KEY).message("Request timeout"));
     }
 
@@ -189,7 +189,7 @@ public class TcpApiReactor extends AbstractApiReactor {
     }
 
     @Override
-    void stopNow() throws Exception {
+    protected void stopNow() throws Exception {
         log.debug("TCP API reactor is now stopping, closing context for {} ...", this);
 
         entrypointConnectorResolver.stop();

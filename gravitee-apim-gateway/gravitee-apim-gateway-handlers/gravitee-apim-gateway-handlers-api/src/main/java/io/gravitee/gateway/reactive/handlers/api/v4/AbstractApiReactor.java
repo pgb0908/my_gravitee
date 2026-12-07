@@ -64,7 +64,7 @@ public abstract class AbstractApiReactor extends AbstractLifecycleComponent<Reac
     private final long pendingRequestsTimeout;
     protected final List<InvokerHook> invokerHooks = new ArrayList<>();
 
-    AbstractApiReactor(
+    protected AbstractApiReactor(
         Configuration configuration,
         Api api,
         DefaultEntrypointConnectorResolver entrypointConnectorResolver,
@@ -84,7 +84,7 @@ public abstract class AbstractApiReactor extends AbstractLifecycleComponent<Reac
         return tracingContext;
     }
 
-    abstract ExecutionFailure noEntrypointFailure();
+    protected abstract ExecutionFailure noEntrypointFailure();
 
     protected <C extends BaseExecutionContext> Completable handleEntrypointRequest(final MutableExecutionContext ctx) {
         return Completable.defer(() -> {
@@ -115,7 +115,7 @@ public abstract class AbstractApiReactor extends AbstractLifecycleComponent<Reac
         return ExecutionPhase.REQUEST;
     }
 
-    abstract Completable onTimeout(MutableExecutionContext ctx);
+    protected abstract Completable onTimeout(MutableExecutionContext ctx);
 
     protected Completable timeout(final Completable upstream, MutableExecutionContext ctx) {
         // When timeout is configured with 0 or less, consider it as infinity: no timeout operator to use in the chain.
@@ -150,7 +150,7 @@ public abstract class AbstractApiReactor extends AbstractLifecycleComponent<Reac
             : System.currentTimeMillis() - ctx.request().timestamp();
     }
 
-    abstract void stopNow() throws Exception;
+    protected abstract void stopNow() throws Exception;
 
     /**
      * Warn when the reactor is torn down while requests are still running. Stopping closes the endpoint connections,

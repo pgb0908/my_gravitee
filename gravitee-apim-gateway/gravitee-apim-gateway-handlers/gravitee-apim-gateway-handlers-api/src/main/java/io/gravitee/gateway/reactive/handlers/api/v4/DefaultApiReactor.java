@@ -420,7 +420,7 @@ public class DefaultApiReactor extends AbstractApiReactor {
     }
 
     @Override
-    ExecutionFailure noEntrypointFailure() {
+    protected ExecutionFailure noEntrypointFailure() {
         return new ExecutionFailure(HttpStatusCode.NOT_FOUND_404).message(NO_ENTRYPOINT_FAILURE_MESSAGE);
     }
 
@@ -610,7 +610,7 @@ public class DefaultApiReactor extends AbstractApiReactor {
     }
 
     @Override
-    Completable onTimeout(MutableExecutionContext ctx) {
+    protected Completable onTimeout(MutableExecutionContext ctx) {
         return Completable.defer(() -> {
             ComponentScope.push(ctx, ComponentType.SYSTEM, "request-timeout");
             return ctx
@@ -931,7 +931,7 @@ public class DefaultApiReactor extends AbstractApiReactor {
     }
 
     @Override
-    void stopNow() throws Exception {
+    protected void stopNow() throws Exception {
         log.debug("API reactor is now stopping, closing context for {} ...", this);
 
         entrypointConnectorResolver.stop();
