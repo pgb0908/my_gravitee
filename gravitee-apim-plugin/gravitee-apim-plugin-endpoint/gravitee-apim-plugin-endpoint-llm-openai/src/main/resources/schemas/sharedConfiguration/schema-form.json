@@ -9,6 +9,14 @@
             "gioConfig": {
                 "el": true
             }
+        },
+        "models": {
+            "title": "Models",
+            "description": "The models this group serves. When any group of the API lists models, a chat completion goes to the groups listing its model, in the order of the groups, and a model no group lists is refused. Leave empty on every group to send all requests to the default group.",
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
         }
     }
 }

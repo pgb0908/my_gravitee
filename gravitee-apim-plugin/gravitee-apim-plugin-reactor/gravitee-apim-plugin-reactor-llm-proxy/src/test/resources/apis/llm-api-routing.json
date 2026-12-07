@@ -1,0 +1,58 @@
+{
+  "id": "llm-api-routing",
+  "name": "llm-api-routing",
+  "gravitee": "4.0.0",
+  "type": "llm-proxy",
+  "listeners": [
+    {
+      "type": "http",
+      "paths": [{ "path": "/llm-routing" }],
+      "entrypoints": [{ "type": "llm-proxy" }]
+    }
+  ],
+  "endpointGroups": [
+    {
+      "name": "unreachable",
+      "type": "llm-openai",
+      "sharedConfiguration": { "models": ["chat-down"] },
+      "endpoints": [
+        {
+          "name": "unreachable-provider",
+          "type": "llm-openai",
+          "weight": 1,
+          "inheritConfiguration": true,
+          "configuration": { "baseUrl": "http://127.0.0.1:11434" }
+        }
+      ]
+    },
+    {
+      "name": "primary",
+      "type": "llm-openai",
+      "sharedConfiguration": { "models": ["chat-a", "chat-shared"] },
+      "endpoints": [
+        {
+          "name": "primary-provider",
+          "type": "llm-openai",
+          "weight": 1,
+          "inheritConfiguration": true,
+          "configuration": { "baseUrl": "http://127.0.0.1:11434" }
+        }
+      ]
+    },
+    {
+      "name": "secondary",
+      "type": "llm-openai",
+      "sharedConfiguration": { "models": ["chat-shared", "chat-down"] },
+      "endpoints": [
+        {
+          "name": "secondary-provider",
+          "type": "llm-openai",
+          "weight": 1,
+          "inheritConfiguration": true,
+          "configuration": { "baseUrl": "http://127.0.0.1:11434" }
+        }
+      ]
+    }
+  ],
+  "analytics": { "enabled": false }
+}

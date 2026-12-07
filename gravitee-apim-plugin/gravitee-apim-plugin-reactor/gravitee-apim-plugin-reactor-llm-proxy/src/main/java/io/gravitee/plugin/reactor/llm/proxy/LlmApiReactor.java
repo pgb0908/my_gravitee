@@ -233,8 +233,17 @@ public class LlmApiReactor extends AbstractApiReactor {
         this.lifecycleState = Lifecycle.State.INITIALIZED;
     }
 
+    // With a routing table the reactor picks the endpoint group and hands over on failure itself: the API failover
+    // would retry on top of it and multiply the provider calls.
     private HttpInvoker endpointInvoker(EndpointManager endpointManager) {
         final HttpEndpointInvoker endpointInvoker = new HttpEndpointInvoker(endpointManager);
+        final ModelRoutes routes = ModelRoutes.of(api.getDefinition().getEndpointGroups());
+        if (!routes.isEmpty()) {
+            if (api.getDefinition().failoverEnabled()) {
+                log.warn("API {} routes chat completions by model: its failover configuration is not used", api.getId());
+            }
+            return new ModelRoutingInvoker(endpointInvoker, routes);
+        }
         if (api.getDefinition().failoverEnabled()) {
             return new FailoverInvoker(endpointInvoker, api.getDefinition().getFailover(), api.getId(), endpointManager);
         }

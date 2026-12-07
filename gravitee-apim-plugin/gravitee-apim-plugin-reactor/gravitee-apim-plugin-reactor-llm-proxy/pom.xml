@@ -39,6 +39,12 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- Reads the routing table and writes the OpenAI bodies; the Gateway ships it, so it stays out of the plugin zip. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>provided</scope>
+        </dependency>
 
         <!-- Tests: the Gateway tests of LLM_PROXY APIs live here because they need the three LLM plugins together. -->
         <dependency>
