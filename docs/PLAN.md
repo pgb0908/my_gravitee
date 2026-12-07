@@ -17,7 +17,7 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 - 작성일: 2026-11-24 (같은 날 최종 목표 기준으로 재구성)
 - 수정: 2026-11-30 (Phase 3에 통합 LLM Gateway 플러그인 추가, 이후 Phase 번호를 하나씩 미룸)
 - 수정: 2026-12-03 (Phase 3에 사전 학습 추가: Policy·Flow, Plan·보안, Resource, EL·Secret)
-- 수정: 2026-12-07 (Phase 3.5 추가: 독립 LLM 리액터와 Phase 5 항목 일부를 앞당김)
+- 수정: 2026-12-08 (Phase 3.5 완료)
 - 기준 브랜치: `chore/gateway-only` (upstream `2b0ebc04e76` 기반)
 
 ## 로드맵
@@ -42,7 +42,7 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 | 1 | 이 저장소 | V4 요청 경로와 endpoint connector 계약 이해 | 진행 중 |
 | 2 | 이 저장소 | `llm-openai` endpoint 플러그인 MVP. 이후 단계의 **회귀 테스트 안전망**도 함께 만듦 | 완료 (2026-11-30, [docs/plans/llm-gw](plans/llm-gw/README.md)) |
 | 3 | 이 저장소 | `LLM_PROXY` 타입 API를 맡는 **reactor, entrypoint 플러그인**을 더해 endpoint와 함께 통합 LLM Gateway로 동작시킴 | 완료 (2026-12-07, [docs/plans/llm-gw-phase3](plans/llm-gw-phase3/README.md)) |
-| 3.5 | 이 저장소 | `DefaultApiReactor`를 쓰지 않는 **독립 LLM 리액터**를 두고, 진짜 스트리밍, 모델 기반 라우팅과 넘기기, 소비자별 토큰 한도를 붙임 | 계획 (2026-12-07, [docs/plans/llm-gw-phase3.5](plans/llm-gw-phase3.5/README.md)) |
+| 3.5 | 이 저장소 | `DefaultApiReactor`를 쓰지 않는 **독립 LLM 리액터**를 두고, 진짜 스트리밍, 모델 기반 라우팅과 넘기기, 소비자별 토큰 한도를 붙임 | 완료 (2026-12-08, [docs/plans/llm-gw-phase3.5](plans/llm-gw-phase3.5/README.md)) |
 | 4 | 이 저장소 | 쓰지 않는 기능을 걷어내 재구성할 범위를 줄임 | 대기 |
 | 5 | 어디서든 | LLM 기능 확장 (스트리밍, 라우팅 등) | 백로그 |
 | 6 | 새 저장소 | gravitee-node를 내부 모듈로 흡수하고 축소 | 대기 (Phase 3 이후) |
@@ -358,18 +358,28 @@ Phase 3의 LLM 리액터는 `DefaultApiReactor`에 사용량 기록 단계 하�
 | 4 | 소비자별 토큰 한도 |
 | 5 | gateway-home 반영과 문서 정리 |
 
+상태: **완료 (2026-12-08).** 다섯 단계 모두 자동 테스트(리액터 모듈 72개, endpoint 55개, entrypoint 36개)와 gateway-home 스모크 14개로 확인했습니다. 단계마다 결정, 결과, 확인하지 않은 것은 단계 문서에 있습니다.
+
 ### 확정한 결정
 
 | 항목 | 결정 |
 |---|---|
 | 재사용 범위 | 인증, 플랜, 정책 흐름(조직 flow, 보안 체인, 플랜 flow, API flow)을 독립 리액터 안에서 그대로 씀(2026-12-07) |
 | 플러그인 경계 | entrypoint(클라이언트 계약)와 endpoint(provider 연결)는 계속 씀. 리액터는 둘을 조율함 |
-| 토큰 한도 저장 | 단일 노드 메모리. 저장소는 인터페이스 뒤에 두어 나중에 Redis로 바꿀 수 있게 함 |
+| 토큰 한도 저장 | 단일 노드 메모리. 저장소 인터페이스는 두지 않음(구현이 하나뿐). Redis를 붙일 때 그 자리에서 뽑음(4단계에서 바꿈) |
 
-### 열린 질문
+### 단계에서 정한 것
 
-- 플러그인은 `AbstractApiReactor`를 상속할 수 없음(생성자와 추상 메서드가 package-private). 코어의 접근 제한자를 바꿀지, `ApiReactor`를 직접 구현할지. 1단계에서 정함
-- 라우팅 표와 토큰 한도 설정을 어디에 둘지. API 정의 모델을 바꾸지 않는 위치(endpoint 그룹 설정, entrypoint 설정)가 후보. 3, 4단계에서 정함
+- `AbstractApiReactor` 상속: 코어의 생성자와 추상 메서드 셋을 `protected`로 바꾸고 `LlmApiReactor`가 상속함(1단계)
+- 라우팅 표: endpoint 그룹의 `sharedConfiguration.models`. 표에 없는 모델은 404. 모든 후보가 실패하면 502가 아니라 마지막 응답을 그대로 전달(3단계)
+- 토큰 한도 설정: `llm-proxy` entrypoint 설정의 `tokenLimits`. 플랜별 한도, 애플리케이션별로 셈(4단계)
+
+### 남은 것
+
+- provider 타임아웃(연결, 첫 바이트). 3단계에서 미룸. 응답하지 않고 매달린 provider는 넘기지 못함
+- 토큰 한도의 노드 사이 공유, `x-ratelimit-*` 응답 헤더
+- 사용량 줄에 답한 provider 남기기
+- `final-arch.md`의 "LLM 리액터가 흐름을 물려받음" 설명
 
 ---
 
@@ -403,7 +413,7 @@ Phase 2 이후 필요에 따라 진행합니다. 1단계와 2단계 어느 쪽�
 - 토큰 사용량 기반 제한 ((d)의 기록이 기반이 됨) (Phase 3.5로 앞당김. 노드 사이 공유는 남음)
 - provider 오류 정규화 ((e))
 - 관리용 API, DB
-- provider 타임아웃, 재시도, 장애 시 다른 provider로 넘기기 (Phase 2에서 미룸) (Phase 3.5로 앞당김)
+- provider 타임아웃, 재시도, 장애 시 다른 provider로 넘기기 (Phase 2에서 미룸) (넘기기는 Phase 3.5에서 함. 타임아웃과 같은 provider 재시도는 남음)
 - provider 키를 secret provider나 환경 변수에서 읽기 (Phase 2에서 미룸)
 - 사용량을 metrics 필드나 리포터로 내보내기, MDC로 요청 id 같은 요청 정보를 로그에 남기기 (Phase 2에서 미룸)
 
@@ -515,3 +525,4 @@ Phase 3이 끝난 뒤 시작합니다. 그때쯤이면 요청 경로와 기동 �
 | 2026-11-24 | 최종 목표(새 Gateway)를 기준으로 계획 재구성. 2단계 결정(upstream 중단, 플러그인 호환 유지 후 단절, 단일 노드, Spring은 추후 결정)과 Phase 5 추가 (지금의 Phase 6) |
 | 2026-11-30 | Phase 2 완료 ([docs/plans/llm-gw](plans/llm-gw/README.md)). `llm-openai` endpoint 플러그인(중계, 인증 주입, 경로 허용 목록, 사용량 로그)과 스모크 스크립트. 새 Phase 3(reactor + entrypoint + endpoint 통합 LLM Gateway) 추가, 기존 Phase 3~5를 Phase 4~6으로 미룸 |
 | 2026-12-07 | Phase 3.5 계획 ([docs/plans/llm-gw-phase3.5](plans/llm-gw-phase3.5/README.md)). 독립 LLM 리액터와 스트리밍, 모델 라우팅과 넘기기, 토큰 한도를 Phase 5에서 앞당김 |
+| 2026-12-08 | Phase 3.5 완료. `LlmApiReactor`, SSE 스트리밍과 스트림 사용량, 모델 라우팅과 넘기기, 소비자별 토큰 한도, gateway-home 스모크 14개 |
