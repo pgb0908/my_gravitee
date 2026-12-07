@@ -5,6 +5,7 @@
 - 작성일: 2026-12-07
 - 범위: 최종 목표의 구조. 클래스 수준의 설계는 다루지 않습니다.
 - 그림의 점선은 **계획**(아직 구현하지 않음)입니다.
+- 함께 볼 문서: [v2 LLM Gateway 상세 설계](v2-llm-gateway.md), [v3 소개](v3-introduction.md), [저장소 지도](repo-map.md)
 
 ## 1. 시스템 맥락
 
@@ -17,7 +18,7 @@ flowchart LR
 
     subgraph Product["이 제품"]
         GW["Gateway<br/>(데이터 처리)"]
-        CP["Control plane<br/>(배포·운영)<br/>— 계획"]
+        CP["Control plane<br/>(배포·운영)"]
     end
 
     subgraph Targets["뒤에 있는 대상"]
@@ -31,14 +32,14 @@ flowchart LR
     GW --> LLM
     GW -.-> MCP
     GW -.-> A2A
-    CP -.->|API 정의·플랜·키 배포| GW
+    CP -->|API 정의·플랜·키 배포| GW
 
     classDef planned stroke-dasharray: 5 5
-    class CP,MCP,A2A planned
+    class MCP,A2A planned
 ```
 
 - **Gateway**는 요청을 받아 인증하고, 규칙을 적용하고, 뒤의 대상에 전달하고, 사용량을 기록합니다. 요청을 처리하는 동안 외부 저장소를 보지 않고 메모리에 받아 둔 정의만 씁니다.
-- **Control plane**은 Gateway와 분리된 별도 구성 요소로 만들 **계획**입니다. 어떤 API를 열지, 누가 어떤 조건으로 쓰는지(플랜, 키)를 정해 Gateway에 배포하고, 운영을 맡습니다. Gateway는 받은 정의대로 동작할 뿐 관리 기능을 갖지 않습니다.
+- **Control plane**은 Gateway와 분리된 별도 구성 요소입니다. 어떤 API를 열지, 누가 어떤 조건으로 쓰는지(플랜, 키)를 정해 Gateway에 배포하고, 운영을 맡습니다. Gateway는 받은 정의대로 동작할 뿐 관리 기능을 갖지 않습니다.
 - 클라이언트는 provider 키를 갖지 않습니다. Gateway가 발급한 키로 Gateway를 부르고, provider 키는 Gateway가 넣습니다.
 
 ## 2. 조립 구조: 핵심 + 플러그인
@@ -185,4 +186,4 @@ sequenceDiagram
 | 소비자별 제한이나 규칙을 바꾸려면 | 플랜과 정책을 API 정의에서 바꿈. 코드 변경 없음 |
 | provider 키는 어디에 있나 | Gateway의 endpoint 설정에만. 클라이언트에게 가지 않음 |
 | 누가 얼마나 썼나 | 요청마다 API, 플랜, Application, 모델, 토큰 수 한 줄 |
-| 관리와 운영은 | 별도 control plane이 정의를 배포함(계획). Gateway는 요청 처리에만 집중 |
+| 관리와 운영은 | 별도 control plane이 정의를 배포함. Gateway는 요청 처리에만 집중 |

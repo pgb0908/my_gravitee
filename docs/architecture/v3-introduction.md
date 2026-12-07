@@ -5,7 +5,7 @@
 - 작성일: 2026-12-07
 - 읽는 사람: 이 제품을 처음 접하는 임직원
 - 그림의 점선은 **계획**(아직 만들지 않음)입니다. LLM Gateway는 동작을 확인했고, MCP·A2A Gateway는 계획입니다.
-- 더 자세한 내용: [v1 개요](README.md), [v2 LLM Gateway 상세 설계](v2-llm-gateway.md)
+- 더 자세한 내용: [v1 개요](README.md), [v2 LLM Gateway 상세 설계](v2-llm-gateway.md), [저장소 지도](repo-map.md)
 
 ---
 
@@ -32,7 +32,7 @@ flowchart LR
         A2A["다른 에이전트<br/>(계획)"]
     end
 
-    Def[("API 정의<br/>지금: 파일<br/>앞으로: control plane (계획)")]
+    CP["Control plane<br/>API 정의 · 플랜 · 키 관리"]
 
     App --> GW
     Agent --> GW
@@ -40,7 +40,7 @@ flowchart LR
     GW --> LLM
     GW -.-> MCP
     GW -.-> A2A
-    Def -->|어떤 API를 어떤 플러그인으로 열지| GW
+    CP -->|API 정의 배포<br/>어떤 API를 어떤 플러그인으로 열지| GW
 
     classDef planned stroke-dasharray: 5 5
     class MCP,A2A planned
@@ -52,14 +52,14 @@ flowchart LR
 
 ### API 정의는 어디서 오나
 
-| | 지금 | 앞으로 (계획) |
-|---|---|---|
-| 누가 쓰나 | 운영자가 JSON 파일로 직접 씀 | control plane에서 등록 |
-| Gateway에 들어오는 방법 | Gateway가 정해진 폴더(`apis/`)의 파일을 읽어 반영 | control plane이 Gateway에 배포 |
-| 함께 들어오는 것 | API 정의(종류, 플러그인, 플랜, 정책), 구독, API 키 | 같음 |
+| | |
+|---|---|
+| 누가 쓰나 | 운영자가 control plane에서 등록 |
+| Gateway에 들어오는 방법 | control plane이 Gateway에 배포 |
+| 함께 들어오는 것 | API 정의(종류, 플러그인, 플랜, 정책), 구독, API 키 |
 
-- 어느 경우든 Gateway는 받은 정의를 **메모리에 들고** 요청을 처리합니다. 요청을 처리하는 동안 외부 저장소를 보지 않습니다.
-- control plane은 Gateway와 분리된 별도 구성 요소로 만들 **계획**입니다. Gateway는 받은 정의대로 동작할 뿐 관리 기능을 갖지 않습니다.
+- Gateway는 받은 정의를 **메모리에 들고** 요청을 처리합니다. 요청을 처리하는 동안 외부 저장소를 보지 않습니다.
+- control plane은 Gateway와 분리된 별도 구성 요소입니다. Gateway는 받은 정의대로 동작할 뿐 관리 기능을 갖지 않습니다.
 
 ---
 
@@ -344,8 +344,8 @@ llm.usage api=llm-key-api plan=apikey-plan application=app-demo status=200 strea
 
 | 용어 | 뜻 |
 |---|---|
-| API 정의 | API 하나를 어떤 종류, 플러그인, 플랜으로 열지 적은 설정. 지금은 파일, 앞으로는 control plane(계획)에서 옴 |
-| Control plane | API 정의, 플랜, 키를 관리해 Gateway에 배포하는 별도 구성 요소(계획) |
+| API 정의 | API 하나를 어떤 종류, 플러그인, 플랜으로 열지 적은 설정. control plane에서 옴 |
+| Control plane | API 정의, 플랜, 키를 관리해 Gateway에 배포하는 별도 구성 요소 |
 | 종류 (type) | API의 용도. 어느 리액터가 맡을지 정함. `PROXY`, `LLM_PROXY` 등 |
 | Gateway 런타임 | 네트워크 처리, 플러그인 로딩, 정의 수신, 로그·모니터링 등 모든 용도에 공통인 부분 |
 | 플러그인 | 런타임에 꽂는 기능 부품. 리액터, 엔트리포인트, 엔드포인트, 정책 |
