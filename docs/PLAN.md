@@ -41,7 +41,7 @@ Gravitee Gateway의 핵심만 가져와 **새 Gateway를 만듭니다.** 지금�
 |---|---|---|---|
 | 1 | 이 저장소 | V4 요청 경로와 endpoint connector 계약 이해 | 진행 중 |
 | 2 | 이 저장소 | `llm-openai` endpoint 플러그인 MVP. 이후 단계의 **회귀 테스트 안전망**도 함께 만듦 | 완료 (2026-11-30, [docs/plans/llm-gw](plans/llm-gw/README.md)) |
-| 3 | 이 저장소 | `LLM_PROXY` 타입 API를 맡는 **reactor, entrypoint 플러그인**을 더해 endpoint와 함께 통합 LLM Gateway로 동작시킴 | 대기 (Phase 2 이후) |
+| 3 | 이 저장소 | `LLM_PROXY` 타입 API를 맡는 **reactor, entrypoint 플러그인**을 더해 endpoint와 함께 통합 LLM Gateway로 동작시킴 | 완료 (2026-12-07, [docs/plans/llm-gw-phase3](plans/llm-gw-phase3/README.md)) |
 | 3.5 | 이 저장소 | `DefaultApiReactor`를 쓰지 않는 **독립 LLM 리액터**를 두고, 진짜 스트리밍, 모델 기반 라우팅과 넘기기, 소비자별 토큰 한도를 붙임 | 계획 (2026-12-07, [docs/plans/llm-gw-phase3.5](plans/llm-gw-phase3.5/README.md)) |
 | 4 | 이 저장소 | 쓰지 않는 기능을 걷어내 재구성할 범위를 줄임 | 대기 |
 | 5 | 어디서든 | LLM 기능 확장 (스트리밍, 라우팅 등) | 백로그 |
