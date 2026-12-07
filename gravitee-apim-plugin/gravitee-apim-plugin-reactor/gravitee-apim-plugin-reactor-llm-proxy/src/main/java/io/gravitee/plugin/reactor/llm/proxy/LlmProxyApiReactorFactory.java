@@ -32,9 +32,7 @@ import io.gravitee.gateway.reactive.core.v4.endpoint.DefaultEndpointManager;
 import io.gravitee.gateway.reactive.handlers.api.flow.FlowChainFactory;
 import io.gravitee.gateway.reactive.handlers.api.flow.resolver.FlowResolverFactory;
 import io.gravitee.gateway.reactive.handlers.api.v4.Api;
-import io.gravitee.gateway.reactive.handlers.api.v4.DefaultApiReactor;
 import io.gravitee.gateway.reactive.handlers.api.v4.DefaultApiReactorFactory;
-import io.gravitee.gateway.reactive.handlers.api.v4.product.ApiProductRuntimeRegistry;
 import io.gravitee.gateway.reactive.platform.organization.policy.OrganizationPolicyChainFactoryManager;
 import io.gravitee.gateway.reactive.policy.PolicyFactoryManager;
 import io.gravitee.gateway.reactive.policy.PolicyManager;
@@ -52,16 +50,13 @@ import io.gravitee.plugin.apiservice.ApiServicePluginManager;
 import io.gravitee.plugin.endpoint.EndpointConnectorPluginManager;
 import io.gravitee.plugin.entrypoint.EntrypointConnectorPluginManager;
 import java.util.List;
-import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 
 /**
- * Runs V4 APIs of type {@code LLM_PROXY} with the same execution steps as the default V4 proxy reactor
- * (security, plans, flows, policies, endpoint invocation), and logs one {@code llm.usage} line per request.
+ * Builds an {@link LlmApiReactor} for each V4 API of type {@code LLM_PROXY}. The per-API components (policies,
+ * endpoints, resources, flow chains) are assembled as for the default V4 reactor.
  */
 public class LlmProxyApiReactorFactory extends DefaultApiReactorFactory {
-
-    private final LlmProxyApiProcessorChainFactory llmProxyProcessorChainFactory;
 
     public LlmProxyApiReactorFactory(
         final ApplicationContext applicationContext,
@@ -111,7 +106,6 @@ public class LlmProxyApiReactorFactory extends DefaultApiReactorFactory {
             logGuardService,
             connectionDrainManager
         );
-        this.llmProxyProcessorChainFactory = new LlmProxyApiProcessorChainFactory(configuration, node, reporterService);
     }
 
     @Override
@@ -128,8 +122,6 @@ public class LlmProxyApiReactorFactory extends DefaultApiReactorFactory {
         );
     }
 
-    // The parent's processor chain factory is a final field it creates itself, so the only way to add the usage
-    // processor is to build the reactor here. Mirrors DefaultApiReactorFactory#buildApiReactor: keep the two in step.
     @Override
     protected ApiReactor<Api> buildApiReactor(
         Api api,
@@ -144,7 +136,7 @@ public class LlmProxyApiReactorFactory extends DefaultApiReactorFactory {
         LogGuardService logGuardService,
         ConnectionDrainManager connectionDrainManager
     ) {
-        return new DefaultApiReactor(
+        return new LlmApiReactor(
             api,
             deploymentContext,
             componentProvider,
@@ -154,7 +146,7 @@ public class LlmProxyApiReactorFactory extends DefaultApiReactorFactory {
             apiServicePluginManager,
             endpointManager,
             resourceLifecycleManager,
-            llmProxyProcessorChainFactory,
+            apiProcessorChainFactory,
             flowChainFactory,
             v4FlowChainFactory,
             configuration,
@@ -165,17 +157,7 @@ public class LlmProxyApiReactorFactory extends DefaultApiReactorFactory {
             eventManager,
             httpAcceptorFactory,
             createTracingContext(api, "API_V4"),
-            logGuardService,
-            apiProductRuntimeRegistry()
+            logGuardService
         );
-    }
-
-    private ApiProductRuntimeRegistry apiProductRuntimeRegistry() {
-        try {
-            return applicationContext.getBean(ApiProductRuntimeRegistry.class);
-        } catch (BeansException e) {
-            // API Products are optional: the reactor works without them.
-            return null;
-        }
     }
 }

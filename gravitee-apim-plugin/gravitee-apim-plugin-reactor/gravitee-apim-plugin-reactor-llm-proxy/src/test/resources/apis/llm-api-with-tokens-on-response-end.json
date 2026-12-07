@@ -1,0 +1,63 @@
+{
+  "id": "llm-api-with-tokens-on-response-end",
+  "name": "llm-api-with-tokens-on-response-end",
+  "gravitee": "4.0.0",
+  "type": "llm-proxy",
+  "listeners": [
+    {
+      "type": "http",
+      "paths": [
+        {
+          "path": "/llm-late-usage"
+        }
+      ],
+      "entrypoints": [
+        {
+          "type": "llm-proxy"
+        }
+      ]
+    }
+  ],
+  "endpointGroups": [
+    {
+      "name": "llm-group",
+      "type": "llm-openai",
+      "endpoints": [
+        {
+          "name": "provider",
+          "type": "llm-openai",
+          "weight": 1,
+          "inheritConfiguration": false,
+          "configuration": {
+            "baseUrl": "http://127.0.0.1:11434"
+          }
+        }
+      ]
+    }
+  ],
+  "analytics": {
+    "enabled": false
+  },
+  "flows": [
+    {
+      "name": "tokens-on-response-end",
+      "enabled": true,
+      "selectors": [
+        {
+          "type": "http",
+          "path": "/",
+          "pathOperator": "START_WITH"
+        }
+      ],
+      "request": [],
+      "response": [
+        {
+          "name": "tokens-on-response-end",
+          "enabled": true,
+          "policy": "tokens-on-response-end",
+          "configuration": {}
+        }
+      ]
+    }
+  ]
+}

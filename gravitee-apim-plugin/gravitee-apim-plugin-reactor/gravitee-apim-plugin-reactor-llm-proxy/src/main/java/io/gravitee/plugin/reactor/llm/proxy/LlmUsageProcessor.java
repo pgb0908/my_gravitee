@@ -22,7 +22,7 @@ import io.reactivex.rxjava3.core.Completable;
 import lombok.CustomLog;
 
 /**
- * Logs one {@code llm.usage} line per request once the response is ready, whichever way the request ended.
+ * Logs one {@code llm.usage} line per request once the response has been sent, whichever way the request ended.
  * It never fails the request: the client gets its response even when the line cannot be written.
  */
 @CustomLog
