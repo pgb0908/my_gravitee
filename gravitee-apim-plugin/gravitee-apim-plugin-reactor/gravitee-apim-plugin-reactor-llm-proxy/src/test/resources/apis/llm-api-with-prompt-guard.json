@@ -1,0 +1,45 @@
+{
+  "id": "llm-api-with-prompt-guard",
+  "name": "llm-api-with-prompt-guard",
+  "gravitee": "4.0.0",
+  "type": "llm-proxy",
+  "listeners": [
+    {
+      "type": "http",
+      "paths": [{ "path": "/llm-guarded" }],
+      "entrypoints": [{ "type": "llm-proxy", "configuration": {} }]
+    }
+  ],
+  "endpointGroups": [
+    {
+      "name": "llm-group",
+      "type": "llm-openai",
+      "endpoints": [
+        {
+          "name": "provider",
+          "type": "llm-openai",
+          "weight": 1,
+          "inheritConfiguration": false,
+          "configuration": { "baseUrl": "http://127.0.0.1:11434" }
+        }
+      ]
+    }
+  ],
+  "analytics": { "enabled": false },
+  "flows": [
+    {
+      "name": "prompt-guard",
+      "enabled": true,
+      "selectors": [{ "type": "http", "path": "/", "pathOperator": "START_WITH" }],
+      "request": [
+        {
+          "name": "llm-prompt-guard",
+          "enabled": true,
+          "policy": "llm-prompt-guard",
+          "configuration": { "blockedWords": ["secret", "비밀번호"] }
+        }
+      ],
+      "response": []
+    }
+  ]
+}

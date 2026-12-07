@@ -1,0 +1,16 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+        "blockedWords": {
+            "title": "Blocked words",
+            "description": "A chat completion whose messages contain one of these words, ignoring case, is refused with a 400 before any provider is called. Words are matched anywhere in the text, so a short word can also match inside a longer one.",
+            "type": "array",
+            "items": {
+                "type": "string",
+                "minLength": 1
+            }
+        }
+    },
+    "additionalProperties": false
+}
