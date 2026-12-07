@@ -251,7 +251,7 @@ Phase 2에서는 endpoint 하나가 클라이언트 쪽 일(경로 허용 목록
 |---|---|---|
 | reactor `llm-proxy` | `type=reactor` | `ReactorFactory.canCreate()`로 **`type: LLM_PROXY`인 V4 API만** 맡음. 기존 V4 실행기의 단계 순서(보안, 플랜, flow, 정책, endpoint 호출)를 재사용하고, LLM 전용 처리(요청 한 건의 모델과 사용량을 한 곳에서 기록)를 덧붙임 |
 | entrypoint `llm-proxy` | `type=entrypoint-connector`, HTTP listener | **클라이언트 쪽 OpenAI 계약.** 경로 허용 목록과 OpenAI 형식 오류(Phase 2에서 endpoint에 둔 것을 옮김), 요청 body의 `model`과 `stream`을 읽어 실행 컨텍스트 속성에 남김 |
-| endpoint `llm-openai` | Phase 2 그대로 | **provider 쪽 연결.** 중계, 인증 주입, 응답의 `usage` 읽기 |
+| endpoint `llm-openai` | `type=endpoint-connector`, `LLM_PROXY` 전용 | **provider 쪽 연결.** 중계, 인증 주입, 응답의 모델과 `usage`를 속성으로 넘김(로그는 reactor가 씀) |
 
 ### 확인한 사실
 
@@ -317,7 +317,7 @@ reactor를 상속해 재사용하면 아래 기능이 `LLM_PROXY` API에도 그�
 | 3 | 클라이언트 계약을 entrypoint로 옮김 | 허용 목록 밖 경로가 entrypoint에서 거절되고 endpoint는 호출되지 않음. endpoint의 허용 목록 코드는 지움(두 곳에 두지 않음) |
 | 4 | 요청 정보 전달 | entrypoint가 읽은 `model`, `stream`을 endpoint와 reactor가 컨텍스트 속성으로 읽을 수 있음 |
 | 5 | reactor의 LLM 전용 처리 | 요청 한 건의 API, 모델, 토큰 수가 한 줄로 기록됨. 실패한 요청도 응답은 그대로 감 |
-| 6 | gateway-home 반영 | 템플릿 `llm-api.json`을 `LLM_PROXY` 타입과 `llm-proxy` entrypoint로 바꾸고, 세 zip을 `repo_plugins`에 넣음. `/llm`, `/echo` curl 스모크 통과 |
+| 6 | gateway-home 반영 | 템플릿 `llm-api.json`을 `LLM_PROXY` 타입과 `llm-proxy` entrypoint로 바꾸고, 세 zip을 `repo_plugins`에 넣음. `/llm`, `/echo` curl 스모크 통과. 스모크가 사용량 줄의 내용(성공과 거절)까지 확인함 |
 
 ### 먼저 쓸 테스트
 
@@ -329,10 +329,10 @@ reactor를 상속해 재사용하면 아래 기능이 `LLM_PROXY` API에도 그�
 
 ### 완료 기준
 
-- [ ] 위 테스트와 Phase 2 테스트가 모두 통과함
-- [ ] gateway-home에서 `LLM_PROXY` 타입 `/llm` API로 Ollama 응답을 받음
-- [ ] `/echo`(일반 `PROXY` API)가 그대로 동작함
-- [ ] 세 플러그인의 역할 경계를 `docs/plans/`의 Phase 3 문서에 정리함
+- [x] 위 테스트와 Phase 2 테스트가 모두 통과함. 5번(플랜과 정책)은 자동 테스트가 없고 gateway-home에서 손으로 확인함(2026-12-07)
+- [x] gateway-home에서 `LLM_PROXY` 타입 `/llm` API로 Ollama 응답을 받음(2026-12-07)
+- [x] `/echo`(일반 `PROXY` API)가 그대로 동작함(2026-12-07)
+- [x] 세 플러그인의 역할 경계를 `docs/plans/`의 Phase 3 문서에 정리함([6단계](plans/llm-gw-phase3/06-wrap-up.md))
 
 ### 열린 질문
 

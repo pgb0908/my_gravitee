@@ -48,7 +48,7 @@ PLAN.md의 "사전 학습"(Policy·Flow, Plan·보안, Resource, EL·Secret) 중
 | 3 | [클라이언트 계약을 entrypoint로 옮김](03-client-contract.md) | 허용 목록 밖 경로가 entrypoint에서 거절되고 endpoint는 호출되지 않음. endpoint의 허용 목록 코드는 지움 | 완료 (2026-12-04) |
 | 4 | [요청 정보 전달](04-request-fields.md) | entrypoint가 읽은 `model`, `stream`을 endpoint와 reactor가 컨텍스트 속성으로 읽음. body가 JSON이 아니어도 요청은 통과 | 완료 (2026-12-04) |
 | 5 | [reactor의 LLM 전용 처리: 사용량 기록](05-usage-log.md) | 요청 한 건의 API, 플랜, 애플리케이션, 모델, 토큰 수가 한 줄로 기록됨. 실패한 요청도 응답은 그대로 감 | 완료 (2026-12-04) |
-| 6 | gateway-home 반영과 정리 | 템플릿 변경과 세 zip 추가는 1~2단계에서 마침. `/llm`, `/echo` 스모크 통과. 세 플러그인의 역할 경계 정리 | 대기 |
+| 6 | [gateway-home 반영과 정리](06-wrap-up.md) | 템플릿 변경과 세 zip 추가는 1~2단계에서 마침. `/llm`, `/echo` 스모크 통과. 세 플러그인의 역할 경계 정리 | 완료 (2026-12-07) |
 
 단계 문서(`01-reactor-skeleton.md` 등)는 각 단계를 시작할 때 씁니다. 형식은 Phase 2와 같습니다. 끝에 **결과**, **코드 변경 기록**, **시행착오**를 둡니다.
 
