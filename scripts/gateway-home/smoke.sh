@@ -15,7 +15,8 @@
 # limitations under the License.
 #
 
-# Smoke checks against a running gateway home: the echo API and the LLM_PROXY API behind /llm.
+# Smoke checks against a running gateway home: the echo API and the LLM_PROXY APIs behind /llm, /llm-failover and
+# /llm-limited.
 # Prints one PASS/FAIL line per check and exits non-zero when any check fails.
 #
 # Usage: smoke.sh
@@ -83,7 +84,7 @@ check_usage() {
 }
 
 check "echo API" 200 "" "$gateway/echo/"
-check "models are listed" 200 '"object":"list"' "$gateway/llm/v1/models"
+check "models are listed from the routing table" 200 "\"id\":\"$model\"" "$gateway/llm/v1/models"
 
 usage_before=$(usage_lines)
 check "chat completion is relayed" 200 '"choices"' "$gateway/llm/v1/chat/completions" \
@@ -97,6 +98,37 @@ check "path outside the allow list is refused" 404 '"code":"path_not_allowed"' "
     -X POST -H 'Content-Type: application/json' -H 'Accept: application/json' -d '{}'
 # The refused request never reaches the endpoint: only the reactor can log it.
 check_usage "refused request is logged too" "$usage_before" 'api=llm-api .*status=404 .*total_tokens=-$'
+
+usage_before=$(usage_lines)
+check "model outside the routing table is refused" 404 '"code":"model_not_found"' "$gateway/llm/v1/chat/completions" \
+    -H 'Content-Type: application/json' -d '{"model":"no-such-model","messages":[]}'
+check_usage "refused model is logged" "$usage_before" 'api=llm-api .*status=404 .*requested_model=no-such-model'
+
+usage_before=$(usage_lines)
+check "streamed chat completion is relayed" 200 'data: [DONE]' -N "$gateway/llm/v1/chat/completions" \
+    -H 'Content-Type: application/json' \
+    -d "{\"model\":\"$model\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Say hi\"}]}"
+events=$(grep -c '^data: ' "$body_file" || true)
+if (( events > 2 )) && ! grep -qF '"choices":[]' "$body_file"; then
+    echo "PASS stream comes as several events, without the usage event the gateway asked for"
+else
+    echo "FAIL stream: $events events, or the gateway's usage event was relayed"
+    failures=$((failures + 1))
+fi
+check_usage "streamed usage is logged with the token counts" "$usage_before" \
+    'api=llm-api .*status=200 stream=true .*total_tokens=[0-9]+$'
+
+check "unreachable provider hands over to the next one" 200 '"choices"' "$gateway/llm-failover/v1/chat/completions" \
+    -H 'Content-Type: application/json' \
+    -d "{\"model\":\"$model\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hi\"}]}"
+
+# One token a minute: whatever the first request got (it may fall in a minute already used), the second is refused.
+limited_request=(-H 'Content-Type: application/json' -d "{\"model\":\"$model\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hi\"}]}")
+curl -s -m 120 -o /dev/null "$gateway/llm-limited/v1/chat/completions" "${limited_request[@]}"
+usage_before=$(usage_lines)
+check "application past its token limit is refused" 429 '"code":"rate_limit_exceeded"' \
+    "$gateway/llm-limited/v1/chat/completions" "${limited_request[@]}"
+check_usage "refused request past the limit is logged" "$usage_before" 'api=llm-limited-api .*status=429 '
 
 if (( failures > 0 )); then
     echo "$failures check(s) failed against $gateway"

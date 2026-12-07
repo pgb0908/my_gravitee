@@ -1,0 +1,12 @@
+{
+  "apiEvent": {
+    "id": "evt-llm-limited-api",
+    "type": "PUBLISH_API",
+    "payload": "{\"id\": \"llm-limited-api\", \"name\": \"llm-limited-api\", \"environmentId\": \"DEFAULT\", \"definitionVersion\": \"4.0.0\", \"type\": \"llm-proxy\", \"lifecycleState\": \"STARTED\", \"definition\": \"{\\\"id\\\": \\\"llm-limited-api\\\", \\\"name\\\": \\\"llm-limited-api\\\", \\\"apiVersion\\\": \\\"1.0\\\", \\\"definitionVersion\\\": \\\"4.0.0\\\", \\\"type\\\": \\\"llm-proxy\\\", \\\"listeners\\\": [{\\\"type\\\": \\\"http\\\", \\\"paths\\\": [{\\\"path\\\": \\\"/llm-limited\\\"}], \\\"entrypoints\\\": [{\\\"type\\\": \\\"llm-proxy\\\", \\\"configuration\\\": {\\\"tokenLimits\\\": [{\\\"plan\\\": \\\"keyless-plan\\\", \\\"tokens\\\": 1, \\\"period\\\": \\\"MINUTE\\\"}]}}]}], \\\"endpointGroups\\\": [{\\\"name\\\": \\\"ollama\\\", \\\"type\\\": \\\"llm-openai\\\", \\\"endpoints\\\": [{\\\"name\\\": \\\"ollama-provider\\\", \\\"type\\\": \\\"llm-openai\\\", \\\"weight\\\": 1, \\\"inheritConfiguration\\\": true, \\\"configuration\\\": {\\\"baseUrl\\\": \\\"http://127.0.0.1:11434\\\"}}]}], \\\"plans\\\": [{\\\"id\\\": \\\"keyless-plan\\\", \\\"name\\\": \\\"Keyless\\\", \\\"mode\\\": \\\"standard\\\", \\\"status\\\": \\\"published\\\", \\\"security\\\": {\\\"type\\\": \\\"key-less\\\"}, \\\"flows\\\": []}], \\\"flows\\\": [], \\\"analytics\\\": {\\\"enabled\\\": false}}\"}",
+    "properties": {
+      "api_id": "llm-limited-api",
+      "deployment_number": "1"
+    },
+    "createdAt": 1732400000000
+  }
+}
