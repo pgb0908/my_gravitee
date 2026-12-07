@@ -2,13 +2,47 @@
 
 == Description
 
-The *LLM Proxy Reactor* runs V4 APIs of type `LLM_PROXY` that have an HTTP listener. It runs them with the same steps as a V4 proxy API (security and plans, flows and policies, endpoint invocation) and adds one usage log line per request.
+The *LLM Proxy Reactor* runs V4 APIs of type `LLM_PROXY` that have an HTTP listener. It runs them with the same steps as a V4 proxy API (security and plans, flows and policies, endpoint invocation), and adds what an LLM API needs around the endpoint invocation: token limits per plan, routing by model with hand-over between providers, and one usage log line per request, written once the response has been sent.
 
 It needs the `llm-proxy` entrypoint and the `llm-openai` endpoint plugins.
 
+=== Routing by model
+
+When an endpoint group lists the models it serves in its shared configuration, chat completions are routed by the `model` of the request:
+
+[source,json]
+----
+"endpointGroups": [
+  { "name": "openai", "type": "llm-openai", "sharedConfiguration": { "apiKey": "...", "models": ["gpt-4o-mini"] }, "endpoints": [ ... ] },
+  { "name": "ollama", "type": "llm-openai", "sharedConfiguration": { "models": ["qwen2.5:0.5b", "gpt-4o-mini"] }, "endpoints": [ ... ] }
+]
+----
+
+* A request goes to the groups listing its model, in the order of the groups. When a provider cannot be reached or answers `5xx` or `429`, the request is sent again to the next group, before anything has been sent to the client. Any other answer, a streamed answer included, is final, and so is the answer of the last group.
+* A model no group lists is refused with `404` (`model_not_found`), and a chat completion without model with `400`, both in the OpenAI error format, without calling a provider.
+* `GET /v1/models` is answered from the routing table.
+* The model name is sent unchanged: every group listing a model must serve it under that name.
+* Without `models` on any group, requests go to the default group as before, and the API `failover` applies. With a routing table, the API `failover` is not used.
+* A `models` value that is not a list of strings stops the API from being deployed.
+
+=== Token limits
+
+The `llm-proxy` entrypoint configuration can limit the tokens each application of a plan uses per period:
+
+[source,json]
+----
+"entrypoints": [{ "type": "llm-proxy", "configuration": { "tokenLimits": [{ "plan": "<plan id>", "tokens": 100000, "period": "MINUTE" }] } }]
+----
+
+* `period` is `MINUTE`, `HOUR` or `DAY`, over fixed windows aligned on UTC time. Plans not listed are not limited.
+* A request from an application that has used its limit is refused with `429` (`rate_limit_exceeded`, OpenAI error format) before any provider is called.
+* Tokens are counted from the `total_tokens` the provider reports, once the response has been sent, streamed answers included. An answer without usage counts nothing.
+* Usage is kept in the memory of each Gateway node and starts again from zero when the API is redeployed. Requests let through at the same time while the limit is almost reached can go past it.
+* An invalid limit (no plan, a number of tokens that is not positive, an unknown period) stops the API from being deployed.
+
 === Usage log
 
-Once the response is ready, whichever way the request ended (success, provider error, refused path, missing key, unreachable provider), the reactor logs one INFO line with the logger `io.gravitee.plugin.reactor.llm.proxy.LlmUsageProcessor`:
+Once the response has been sent, whichever way the request ended (success, provider error, refused path, missing key, unreachable provider), the reactor logs one INFO line with the logger `io.gravitee.plugin.reactor.llm.proxy.LlmUsageProcessor`:
 
 ----
 llm.usage api=<API id> plan=<plan id> application=<application id> status=<status> stream=<true|false> requested_model=<model> model=<model> prompt_tokens=<n> completion_tokens=<n> total_tokens=<n>
@@ -24,7 +58,7 @@ llm.usage api=<API id> plan=<plan id> application=<application id> status=<statu
 |`model`, `*_tokens` | `llm.response.model` and `llm.usage.*`, set by the `llm-openai` endpoint from the provider answer
 |===
 
-* A missing value is written `-`: for example the token counts of a failed or streamed request, or the plan of a request refused with 401.
+* A missing value is written `-`: for example the token counts of a failed request, or the plan of a request refused with 401. Streamed requests have their token counts: the `llm-openai` endpoint asks the provider for the usage of the stream.
 * Spaces and control characters in a value are replaced with `_`, so that a value cannot forge a field or a line.
 * Prompts, completions, keys and the subscription id are never logged. A keyless plan sets the subscription id to the client address.
 * Writing the line never fails the request: an error is logged as a warning and the response is sent unchanged.
