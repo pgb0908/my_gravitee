@@ -44,9 +44,9 @@ curl -s http://localhost:8082/llm/v1/models
 | 거절 | 그 밖의 요청은 entrypoint에서 끝나며, API 정책과 endpoint를 거치지 않고 `404`와 OpenAI 형식 오류로 답합니다. `{"error":{"message":"Path not allowed: POST /v1/files","type":"invalid_request_error","param":null,"code":"path_not_allowed"}}`. 클라이언트가 `Accept` 헤더를 보내지 않으면 같은 내용이 `text/plain`으로 갑니다 |
 | 전달 헤더 | provider로는 클라이언트의 `Content-Type`, `Accept`만 보냅니다. 클라이언트의 `Authorization`은 보내지 않습니다 |
 | 인증 | `apiKey`를 설정하면 `Authorization: Bearer <apiKey>`를 붙입니다 |
-| 사용량 로그 | JSON 응답에 `model`과 `usage`가 있으면 `logs/gravitee.log`에 INFO 한 줄을 남깁니다. `llm.usage api=llm-api model=qwen2.5:0.5b prompt_tokens=30 completion_tokens=10 total_tokens=40` |
+| 사용량 로그 | 요청 한 건이 끝날 때 `llm-proxy` reactor가 `logs/gravitee.log`에 INFO 한 줄을 남깁니다. 거절되거나 실패한 요청(401, 404, 502, provider 오류)도 남습니다. `llm.usage api=llm-api plan=keyless-plan application=1 status=200 stream=- requested_model=qwen2.5:0.5b model=qwen2.5:0.5b prompt_tokens=31 completion_tokens=10 total_tokens=41`. 값이 없으면 `-`입니다. 필드 설명은 reactor의 [README](../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/README.adoc)에 있습니다 |
 | provider 연결 실패 | `502` (`The LLM provider could not be reached`) |
-| 스트리밍 | `"stream": true`도 동작하지만, 생성이 끝난 뒤 한꺼번에 전달됩니다. 사용량 로그는 남지 않습니다 |
+| 스트리밍 | `"stream": true`도 동작하지만, 생성이 끝난 뒤 한꺼번에 전달됩니다. 사용량 줄은 남지만 `stream=true`이고 모델과 토큰 수는 `-`입니다 |
 
 설정 항목은 다음과 같습니다.
 
@@ -85,8 +85,9 @@ GATEWAY_URL=http://localhost:28082 scripts/gateway-home/smoke.sh   # 포트를 �
 | `GET /echo/` | 200 |
 | `GET /llm/v1/models` | 200, `"object":"list"` |
 | `POST /llm/v1/chat/completions` | 200, `"choices"` |
-| 사용량 로그 | 위 요청 뒤 `logs/gravitee.log`에 `llm.usage` 줄이 늘어남 |
+| 사용량 로그 | 위 요청 뒤 `logs/gravitee.log`에 `api=llm-api`, `status=200`, 숫자 토큰 수가 있는 `llm.usage` 줄이 새로 생김 |
 | `POST /llm/v1/files` | 404, `"code":"path_not_allowed"` |
+| 거절된 요청의 사용량 로그 | 위 요청 뒤 `status=404`, 토큰 수 `-`인 줄이 새로 생김. endpoint까지 가지 않은 요청도 reactor가 기록함을 확인 |
 
 | 변수 | 기본값 | 설명 |
 |---|---|---|
@@ -124,9 +125,9 @@ standalone bootstrap과 container, 그리고 아래 플러그인 모듈과 그 �
 | 플러그인 | 출처 | 왜 필요한가 |
 |---|---|---|
 | `entrypoint-http-proxy`, `endpoint-http-proxy` | 이 저장소 빌드 | V4 HTTP 프록시 |
-| `reactor-llm-proxy` | 이 저장소 빌드 | `type: llm-proxy` API를 실행함. 없으면 `/llm`은 404 |
+| `reactor-llm-proxy` | 이 저장소 빌드 | `type: llm-proxy` API를 실행하고, 요청마다 사용량 한 줄을 기록함. 없으면 `/llm`은 404 |
 | `entrypoint-llm-proxy` | 이 저장소 빌드 | `/llm` API의 클라이언트 쪽 입구. 허용 경로 확인과 OpenAI 형식 오류 |
-| `endpoint-llm-openai` | 이 저장소 빌드 | `/llm` API의 provider 연결 (OpenAI 호환). `llm-proxy` entrypoint 뒤에서만 선택됨 |
+| `endpoint-llm-openai` | 이 저장소 빌드 | `/llm` API의 provider 연결 (OpenAI 호환). provider 키를 넣고, 응답의 모델과 토큰 수를 reactor에 넘김. `llm-proxy` entrypoint 뒤에서만 선택됨 |
 | `repository-noop` | 이 저장소 빌드 | DB 없이 실행 (`type: none`) |
 | `gateway-services-sync` | 이 저장소 빌드 | local sync가 이 플러그인 안에 있음 |
 | `node-cluster-plugin-standalone`, `node-cache-plugin-standalone` | `~/.m2` (루트 pom의 `gravitee-node.version`) | 없으면 `NoClusterManagerException`으로 기동 실패 |
