@@ -98,6 +98,7 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.CompletableSource;
 import io.reactivex.rxjava3.core.Flowable;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -156,6 +157,7 @@ public class LlmApiReactor extends AbstractApiReactor {
     private final String loggingExcludedResponseType;
     private final String loggingMaxSize;
     private final LlmUsageProcessor usageProcessor = new LlmUsageProcessor();
+    private final TokenLimitInvoker tokenLimitInvoker;
 
     private volatile HttpSecurityChain httpSecurityChain;
     private AnalyticsContext analyticsContext;
@@ -206,7 +208,11 @@ public class LlmApiReactor extends AbstractApiReactor {
         this.logGuardService = logGuardService;
         this.node = node;
 
-        this.defaultInvoker = endpointInvoker(endpointManager);
+        this.tokenLimitInvoker = new TokenLimitInvoker(
+            endpointInvoker(endpointManager),
+            new TokenBudget(TokenLimits.of(api.getDefinition().getListeners()), Clock.systemUTC())
+        );
+        this.defaultInvoker = tokenLimitInvoker;
 
         this.beforeHandleProcessors = apiProcessorChainFactory.beforeHandle(api);
         this.afterHandleProcessors = apiProcessorChainFactory.afterHandle(api);
@@ -355,10 +361,10 @@ public class LlmApiReactor extends AbstractApiReactor {
             .doFinally(pendingRequests::decrementAndGet);
     }
 
-    // The usage of a streamed answer is only known once its last chunk has been written, so the line waits for the
-    // end of the response; it is written as well when sending the response fails.
+    // The usage of a streamed answer is only known once its last chunk has been written, so the line and the tokens
+    // counted against the plan limit wait for the end of the response; both happen as well when sending it fails.
     private Completable recordUsageOnceSent(final Completable sendResponse, final MutableExecutionContext ctx) {
-        final Completable recordUsage = usageProcessor.execute(ctx);
+        final Completable recordUsage = usageProcessor.execute(ctx).andThen(tokenLimitInvoker.recordUsedTokens(ctx));
         return sendResponse.onErrorResumeNext(error -> recordUsage.andThen(Completable.error(error))).andThen(recordUsage);
     }
 

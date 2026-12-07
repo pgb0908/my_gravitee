@@ -1,0 +1,52 @@
+{
+  "id": "llm-api-with-token-limit",
+  "name": "llm-api-with-token-limit",
+  "gravitee": "4.0.0",
+  "type": "llm-proxy",
+  "listeners": [
+    {
+      "type": "http",
+      "paths": [{ "path": "/llm-limited" }],
+      "entrypoints": [
+        {
+          "type": "llm-proxy",
+          "configuration": {
+            "tokenLimits": [{ "plan": "default_plan", "tokens": 100, "period": "DAY" }]
+          }
+        }
+      ]
+    }
+  ],
+  "endpointGroups": [
+    {
+      "name": "llm-group",
+      "type": "llm-openai",
+      "endpoints": [
+        {
+          "name": "provider",
+          "type": "llm-openai",
+          "weight": 1,
+          "inheritConfiguration": false,
+          "configuration": { "baseUrl": "http://127.0.0.1:11434" }
+        }
+      ]
+    }
+  ],
+  "analytics": { "enabled": false },
+  "flows": [
+    {
+      "name": "test-application",
+      "enabled": true,
+      "selectors": [{ "type": "http", "path": "/", "pathOperator": "START_WITH" }],
+      "request": [
+        {
+          "name": "application-from-header",
+          "enabled": true,
+          "policy": "application-from-header",
+          "configuration": {}
+        }
+      ],
+      "response": []
+    }
+  ]
+}

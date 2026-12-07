@@ -1,6 +1,35 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
-    "properties": {},
+    "properties": {
+        "tokenLimits": {
+            "title": "Token limits",
+            "description": "Tokens each application of a plan may use per period, counted from the usage the provider reports once the answer has been sent. A request from an application that has used its limit is refused with a 429 before any provider is called. Plans not listed are not limited. Kept in the memory of each Gateway node.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "plan": {
+                        "title": "Plan id",
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "tokens": {
+                        "title": "Tokens per period",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "period": {
+                        "title": "Period",
+                        "type": "string",
+                        "enum": ["MINUTE", "HOUR", "DAY"],
+                        "default": "MINUTE"
+                    }
+                },
+                "required": ["plan", "tokens", "period"],
+                "additionalProperties": false
+            }
+        }
+    },
     "additionalProperties": false
 }

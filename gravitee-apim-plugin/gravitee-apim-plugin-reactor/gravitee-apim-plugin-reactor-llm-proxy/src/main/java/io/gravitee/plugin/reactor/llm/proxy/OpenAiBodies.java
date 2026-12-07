@@ -41,6 +41,15 @@ final class OpenAiBodies {
         return error("A chat completion request must name its model", null);
     }
 
+    static String tokenLimitReached() {
+        final ObjectNode error = JSON.createObjectNode()
+            .put("message", "This application has used the token limit of its plan for the current period")
+            .put("type", "tokens")
+            .putNull("param")
+            .put("code", "rate_limit_exceeded");
+        return write(JSON.createObjectNode().set("error", error));
+    }
+
     static String modelList(List<String> models) {
         final ArrayNode data = JSON.createArrayNode();
         models.forEach(model -> data.addObject().put("id", model).put("object", "model").put("created", 0).put("owned_by", "gravitee"));
