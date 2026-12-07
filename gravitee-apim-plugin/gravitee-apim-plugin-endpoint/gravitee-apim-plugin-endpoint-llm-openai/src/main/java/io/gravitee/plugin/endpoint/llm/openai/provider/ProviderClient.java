@@ -16,6 +16,7 @@
 package io.gravitee.plugin.endpoint.llm.openai.provider;
 
 import io.reactivex.rxjava3.core.Completable;
+import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Single;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClientOptions;
@@ -28,7 +29,7 @@ import io.vertx.rxjava3.core.http.HttpClientResponse;
 /**
  * Sends calls to one provider over a single pooled HTTP client.
  * <p>
- * Answers are read whole before being returned: streaming responses are not supported yet.
+ * Answers are returned as soon as their head is received; their body is read as it is subscribed to.
  */
 public class ProviderClient {
 
@@ -42,9 +43,7 @@ public class ProviderClient {
     public Single<ProviderAnswer> send(Vertx vertx, ProviderCall call) {
         return Single.defer(() -> httpClient(vertx).rxRequest(requestOptions(call)))
             .flatMap(request -> send(request, call.body()))
-            .flatMap(response ->
-                response.body().map(body -> new ProviderAnswer(response.statusCode(), response.getHeader("Content-Type"), body.getBytes()))
-            );
+            .map(response -> new ProviderAnswer(response.statusCode(), response.getHeader("Content-Type"), body(response)));
     }
 
     public synchronized Completable close() {
@@ -70,6 +69,15 @@ public class ProviderClient {
             .setURI(address.uri(call.pathAndQuery()));
         call.headers().forEach(options::putHeader);
         return options;
+    }
+
+    // Taken as soon as the head is received, so that no chunk is missed. A client gone away resets the provider request
+    // rather than letting the provider generate, and charge, an answer nobody reads.
+    private static Flowable<byte[]> body(HttpClientResponse response) {
+        return response
+            .toFlowable()
+            .map(Buffer::getBytes)
+            .doOnCancel(() -> response.request().reset());
     }
 
     private static Single<HttpClientResponse> send(HttpClientRequest request, byte[] body) {

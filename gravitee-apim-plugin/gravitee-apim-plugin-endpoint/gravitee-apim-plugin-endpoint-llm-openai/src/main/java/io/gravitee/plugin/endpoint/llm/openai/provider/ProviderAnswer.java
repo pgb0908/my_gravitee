@@ -15,9 +15,11 @@
  */
 package io.gravitee.plugin.endpoint.llm.openai.provider;
 
+import io.reactivex.rxjava3.core.Flowable;
+
 /**
- * The provider response, fully read.
+ * The provider response: its head, and its body as it comes. The body can be subscribed to once.
  *
  * @param contentType null when the provider sent none
  */
-public record ProviderAnswer(int status, String contentType, byte[] body) {}
+public record ProviderAnswer(int status, String contentType, Flowable<byte[]> body) {}

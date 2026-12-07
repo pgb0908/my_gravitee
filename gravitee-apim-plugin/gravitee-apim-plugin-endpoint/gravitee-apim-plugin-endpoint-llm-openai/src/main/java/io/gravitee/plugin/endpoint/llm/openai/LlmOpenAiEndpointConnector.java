@@ -54,6 +54,7 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
     static final String PROVIDER_UNREACHABLE_KEY = "LLM_PROVIDER_UNREACHABLE";
     private static final String ENDPOINT_ID = "llm-openai";
     private static final String CONTENT_TYPE = "Content-Type";
+    private static final String EVENT_STREAM = "text/event-stream";
     private static final String AUTHORIZATION = "Authorization";
     private static final List<String> FORWARDED_REQUEST_HEADERS = List.of(CONTENT_TYPE, "Accept");
 
@@ -93,20 +94,53 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
         return ctx
             .request()
             .bodyOrEmpty()
-            .flatMap(body ->
-                providerClient.send(ctx.getComponent(Vertx.class), providerCall(ctx.request(), body, sharedConfiguration.getApiKey()))
-            )
-            .doOnSuccess(answer -> {
-                writeResponse(ctx.response(), answer);
-                exposeUsage(ctx, answer);
+            .flatMapCompletable(body -> {
+                final StreamRequest streamRequest = StreamRequest.prepare(body.getBytes());
+                return providerClient
+                    .send(ctx.getComponent(Vertx.class), providerCall(ctx.request(), streamRequest.body(), sharedConfiguration.getApiKey()))
+                    .flatMapCompletable(answer -> relay(ctx, answer, streamRequest.usageAddedByGateway()));
             })
-            .ignoreElement()
             .onErrorResumeNext(error -> {
                 ctx.withLogger(log).warn("Unable to reach the LLM provider at {}", configuration.getBaseUrl(), error);
                 return ctx.interruptWith(
                     new ExecutionFailure(502).key(PROVIDER_UNREACHABLE_KEY).message("The LLM provider could not be reached").cause(error)
                 );
             });
+    }
+
+    // An event stream is passed on event by event, so the client sees the first tokens as soon as they are generated.
+    // Any other answer is read whole first, so that its usage is on the context before the response flows run.
+    private Completable relay(HttpExecutionContext ctx, ProviderAnswer answer, boolean usageAddedByGateway) {
+        final HttpResponse response = ctx.response();
+        response.status(answer.status());
+        if (answer.contentType() != null) {
+            response.headers().set(CONTENT_TYPE, answer.contentType());
+        }
+        final Flowable<Buffer> body = answer.body().map(Buffer::buffer);
+        if (isEventStream(answer.contentType())) {
+            // The response head is already sent when the stream breaks: failing the chunks cuts the client connection,
+            // so that a truncated answer is not taken for a complete one.
+            response.chunks(
+                body
+                    .compose(new SseUsageTap(usageAddedByGateway, usage -> exposeUsage(ctx, usage)))
+                    .doOnError(error ->
+                        ctx.withLogger(log).warn("The event stream of the LLM provider at {} broke off", configuration.getBaseUrl(), error)
+                    )
+            );
+            return Completable.complete();
+        }
+        return body
+            .reduce(Buffer.buffer(), Buffer::appendBuffer)
+            .doOnSuccess(whole -> {
+                Usage.from(answer.contentType(), whole.getBytes()).ifPresent(usage -> exposeUsage(ctx, usage));
+                // chunks() rather than body(): body() is ignored on a response the gateway treats as streaming.
+                response.chunks(Flowable.just(whole));
+            })
+            .ignoreElement();
+    }
+
+    private static boolean isEventStream(String contentType) {
+        return contentType != null && contentType.startsWith(EVENT_STREAM);
     }
 
     @Override
@@ -121,7 +155,7 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
 
     // The client's own Authorization is never forwarded (it is not in FORWARDED_REQUEST_HEADERS): the provider only
     // ever sees the configured key, so clients cannot use or probe the provider with credentials of their own.
-    private static ProviderCall providerCall(HttpRequest request, Buffer body, String apiKey) {
+    private static ProviderCall providerCall(HttpRequest request, byte[] body, String apiKey) {
         final Map<String, String> headers = new LinkedHashMap<>();
         FORWARDED_REQUEST_HEADERS.forEach(name -> {
             final String value = request.headers().get(name);
@@ -132,7 +166,7 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
         if (apiKey != null && !apiKey.isBlank()) {
             headers.put(AUTHORIZATION, "Bearer " + apiKey);
         }
-        return new ProviderCall(HttpMethod.valueOf(request.method().name()), pathAndQuery(request), headers, body.getBytes());
+        return new ProviderCall(HttpMethod.valueOf(request.method().name()), pathAndQuery(request), headers, body);
     }
 
     private static String path(HttpRequest request) {
@@ -146,22 +180,10 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
     }
 
     // The llm-proxy reactor writes the usage line once the response is sent, so every request is logged, failed ones included.
-    private static void exposeUsage(HttpExecutionContext ctx, ProviderAnswer answer) {
-        Usage.from(answer.contentType(), answer.body()).ifPresent(usage -> {
-            ctx.setAttribute(ATTR_RESPONSE_MODEL, usage.model());
-            ctx.setAttribute(ATTR_PROMPT_TOKENS, usage.promptTokens());
-            ctx.setAttribute(ATTR_COMPLETION_TOKENS, usage.completionTokens());
-            ctx.setAttribute(ATTR_TOTAL_TOKENS, usage.totalTokens());
-        });
-    }
-
-    private static void writeResponse(HttpResponse response, ProviderAnswer answer) {
-        response.status(answer.status());
-        if (answer.contentType() != null) {
-            response.headers().set(CONTENT_TYPE, answer.contentType());
-        }
-        // body() is ignored on a response the gateway treats as streaming (an event stream without Content-Length),
-        // chunks() is honoured either way.
-        response.chunks(Flowable.just(Buffer.buffer(answer.body())));
+    private static void exposeUsage(HttpExecutionContext ctx, Usage usage) {
+        ctx.setAttribute(ATTR_RESPONSE_MODEL, usage.model());
+        ctx.setAttribute(ATTR_PROMPT_TOKENS, usage.promptTokens());
+        ctx.setAttribute(ATTR_COMPLETION_TOKENS, usage.completionTokens());
+        ctx.setAttribute(ATTR_TOTAL_TOKENS, usage.totalTokens());
     }
 }

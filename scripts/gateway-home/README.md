@@ -46,7 +46,7 @@ curl -s http://localhost:8082/llm/v1/models
 | 인증 | `apiKey`를 설정하면 `Authorization: Bearer <apiKey>`를 붙입니다 |
 | 사용량 로그 | 요청 한 건이 끝날 때 `llm-proxy` reactor가 `logs/gravitee.log`에 INFO 한 줄을 남깁니다. 거절되거나 실패한 요청(401, 404, 502, provider 오류)도 남습니다. `llm.usage api=llm-api plan=keyless-plan application=1 status=200 stream=- requested_model=qwen2.5:0.5b model=qwen2.5:0.5b prompt_tokens=31 completion_tokens=10 total_tokens=41`. 값이 없으면 `-`입니다. 필드 설명은 reactor의 [README](../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/README.adoc)에 있습니다 |
 | provider 연결 실패 | `502` (`The LLM provider could not be reached`) |
-| 스트리밍 | `"stream": true`도 동작하지만, 생성이 끝난 뒤 한꺼번에 전달됩니다. 사용량 줄은 남지만 `stream=true`이고 모델과 토큰 수는 `-`입니다 |
+| 스트리밍 | `"stream": true`이면 provider의 이벤트가 오는 대로 전달됩니다. Gateway가 provider 요청에 `stream_options.include_usage`를 넣어 사용량 줄에 토큰 수를 남기고, 클라이언트가 직접 요청하지 않았으면 그 사용량 이벤트는 전달하지 않습니다. 응답 단계에서 body를 다루는 정책을 API에 넣으면 그 정책이 스트림을 끝까지 모읍니다 |
 
 설정 항목은 다음과 같습니다.
 

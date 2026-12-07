@@ -21,7 +21,7 @@ import java.io.IOException;
 import java.util.Optional;
 
 /**
- * Token usage reported by the provider in a chat completion response.
+ * Token usage reported by the provider in a chat completion response or in the usage event of a streamed one.
  */
 record Usage(String model, long promptTokens, long completionTokens, long totalTokens) {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -40,6 +40,14 @@ record Usage(String model, long promptTokens, long completionTokens, long totalT
         } catch (IOException e) {
             return Optional.empty();
         }
+        return from(root);
+    }
+
+    /**
+     * @return empty unless the node is an object with a textual model and the three integer token counts, as a chat
+     *     completion or a streamed usage event carries them
+     */
+    static Optional<Usage> from(JsonNode root) {
         if (root == null) {
             return Optional.empty();
         }
