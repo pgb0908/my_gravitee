@@ -96,6 +96,26 @@ reactor를 바로 찾지 않고 acceptor를 거치는 이유는 **reactor 하나
 | 요청 때 쓰는 곳 | `DefaultHttpAcceptorResolver.resolve` | `reactor.handle(ctx)` |
 | ctx에 남는 것 | `contextPath` = acceptor의 path (`/llm/`) | 이후 체인 전체 |
 
+관계는 **reactor 1 : acceptor N**이고 n:m이 아니다. acceptor는 생성자에서 reactor를 하나만 받으므로 `httpAcceptor.reactor()`는 언제나 하나다. 요청 한 건은 `resolve()`가 **처음 맞는 acceptor 하나**만 돌려주므로 reactor 하나로 간다.
+
+### acceptor 정렬 순서: "처음 맞는 것"이 무엇인가
+
+`resolve()`는 목록을 앞에서부터 훑으므로, 겹치는 acceptor가 있으면 **목록 순서가 곧 라우팅 우선순위**다. 목록은 `DefaultReactorHandlerRegistry.registerAcceptors`/`unregisterAcceptors`가 등록·해제 때마다 `copy.sort(null)`로 다시 정렬하며, 정렬 기준은 acceptor 자신의 `compareTo`다.
+
+어떤 acceptor 클래스를 쓸지는 `gravitee.yml`의 `api.allowOverlappingContext`(기본 `false`)가 정한다 (`ReactorConfiguration` → `HttpAcceptorFactory.create`).
+
+| | `false` (기본): `DefaultHttpAcceptor` | `true`: `OverlappingHttpAcceptor` |
+|---|---|---|
+| 1순위: host | host 있는 것이 먼저, host 없는(`null`) 것이 맨 뒤. host끼리는 소문자 **사전순 오름차순** | host 있는 것이 먼저, `null`이 맨 뒤. host를 **뒤집은 문자열의 내림차순** → 더 구체적인 도메인이 먼저 (`foo.bar.acme.com` → `*.bar.acme.com` → `bar.acme.com` → `*.acme.com` → `acme.com`) |
+| 2순위: path (host 같을 때) | path **사전순 오름차순** → `/`가 `/products/`보다, `/a/`가 `/a/b/`보다 **먼저** | path **사전순 내림차순** → `/a/b/`가 `/a/`보다 먼저 (하위 경로 우선) |
+| 3순위: priority (host·path 같을 때) | `priority`가 큰 것이 먼저 | 같음 |
+| host 매칭 | 대소문자 무시 완전 일치 | 와일드카드(`*.acme.com`) 지원, Host 헤더의 포트 무시 |
+
+- **기본 모드에서는 짧은 path가 이긴다.** API A가 `/`, API B가 `/products`이면 `/`가 앞에 오므로 `GET /products/x`는 **A로** 간다 (`ReactorHandlerRegistryTest.shouldHaveTwoEntrypoints`: "Paths are sorted in natural order so "/" takes priority over "/products""). 기본 모드는 context path가 서로 겹치지 않는다는 전제다. `/llm`과 `/llm/v2`처럼 겹치게 배포하려면 `api.allowOverlappingContext: true`로 켜야 하위 경로가 먼저 잡힌다.
+- **path 비교는 길이가 아니라 문자열 사전순이다.** 겹치지 않는 경로끼리의 순서(`/a-v1/`과 `/a/` 등)는 라우팅 결과에 영향이 없다.
+- **priority**는 `AbstractHttpAcceptor` 생성자에서 계산한다: path 안의 `/` 개수, host가 있으면 여기에 `HOST_MASK`(1000)를 더한다 (예: host 있음 + `/` → 1001). host와 path가 같으면 priority도 같아지므로 사실상 이 단계는 순서를 가르지 못한다. 그래서 **같은 (host, path)를 두 API가 쓰면 어느 쪽이 먼저일지 `compareTo`로는 정해지지 않는다** (`shouldHaveTwoHttpAcceptors_duplicateContextPath`는 둘 다 등록되는 것만 확인한다).
+- server id(`serverIds`)는 정렬에 쓰이지 않고 `accept()`의 매칭 조건으로만 쓰인다.
+
 ## 2. reactor 체인 (④의 안쪽)
 
 `DefaultApiReactor.handleRequest`가 조립하는 순서. 굵은 것이 llm-api에서 실제로 의미 있는 단계다.
@@ -182,4 +202,4 @@ dispatcher의 `Dispatching request on host … and path …`, `Request routed to
 
 ---
 
-근거: 이 저장소의 `HttpProtocolVerticle`, `DefaultHttpRequestDispatcher`, `DefaultHttpAcceptorResolver`, `DefaultApiReactor`, `AbstractApiReactor`, `HttpEndpointInvoker`, `LlmOpenAiEndpointConnector`, gateway-home의 `apis/llm-api.json`. 로그는 gateway-home 2026-12-01 기동분.
+근거: 이 저장소의 `HttpProtocolVerticle`, `DefaultHttpRequestDispatcher`, `DefaultHttpAcceptorResolver`, `DefaultReactorHandlerRegistry`, `HttpAcceptorFactory`, `AbstractHttpAcceptor`·`DefaultHttpAcceptor`·`OverlappingHttpAcceptor`(정렬 규칙은 `ReactorHandlerRegistryTest` 통과로 확인), `GatewayConfiguration`, `DefaultApiReactor`, `AbstractApiReactor`, `HttpEndpointInvoker`, `LlmOpenAiEndpointConnector`, gateway-home의 `apis/llm-api.json`. 로그는 gateway-home 2026-12-01 기동분.
