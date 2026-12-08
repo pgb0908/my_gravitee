@@ -266,7 +266,7 @@ public class DefaultHttpRequestDispatcher implements HttpRequestDispatcher {
                 return handleNotFoundCompletable;
             }
         } else if (httpAcceptor.reactor() instanceof ApiReactor<?> apiReactor) {
-            log.debug("Request routed to API reactor on path [{}]", httpAcceptor.path());
+            log.debug("Request routed to API reactor {} on path [{}]", apiReactor.getClass().getSimpleName(), httpAcceptor.path());
             // The path is seeded at construction so that pathInfo, the flow selectors and the
             // upstream URI all derive from the value the acceptor actually matched. uri() and
             // parameters() keep reading the untouched native request, and MetricsProcessor reports

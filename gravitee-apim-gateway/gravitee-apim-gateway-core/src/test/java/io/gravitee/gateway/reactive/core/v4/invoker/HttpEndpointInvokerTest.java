@@ -53,6 +53,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.opentest4j.AssertionFailedError;
+import org.slf4j.Logger;
 
 /**
  * @author Jeoffrey HAEYAERT (jeoffrey.haeyaert at graviteesource.com)
@@ -86,6 +87,7 @@ class HttpEndpointInvokerTest {
 
     @BeforeEach
     void init() {
+        lenient().when(ctx.withLogger(any())).thenReturn(mock(Logger.class));
         cut = new HttpEndpointInvoker(endpointManager);
     }
 

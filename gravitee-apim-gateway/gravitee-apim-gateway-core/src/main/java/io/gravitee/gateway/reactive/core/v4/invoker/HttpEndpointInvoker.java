@@ -36,11 +36,13 @@ import io.reactivex.rxjava3.core.Completable;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.CustomLog;
 
 /**
  * @author Jeoffrey HAEYAERT (jeoffrey.haeyaert at graviteesource.com)
  * @author GraviteeSource Team
  */
+@CustomLog
 public class HttpEndpointInvoker implements HttpInvoker, Invoker {
 
     private static final String MATCH_GROUP_ENDPOINT = "endpoint";
@@ -142,12 +144,23 @@ public class HttpEndpointInvoker implements HttpInvoker, Invoker {
 
         if (managedEndpoint != null) {
             HttpEndpointConnector endpointConnector = managedEndpoint.getConnector();
+            if (log.isDebugEnabled()) {
+                ctx.withLogger(log).debug("{} selected, connector {}", describe(managedEndpoint), endpointConnector.id());
+            }
             ctx.setInternalAttribute(ATTR_INTERNAL_ENDPOINT_CONNECTOR_ID, endpointConnector.id());
             ctx.setInternalAttribute(ATTR_INTERNAL_FAILOVER_MANAGED_ENDPOINT, managedEndpoint);
             return (T) endpointConnector;
         }
 
         return null;
+    }
+
+    private static String describe(final ManagedEndpoint managedEndpoint) {
+        final String endpoint = managedEndpoint.getDefinition() == null ? null : managedEndpoint.getDefinition().getName();
+        final String group = managedEndpoint.getGroup() == null || managedEndpoint.getGroup().getDefinition() == null
+            ? null
+            : managedEndpoint.getGroup().getDefinition().getName();
+        return "Endpoint '" + endpoint + "' of group '" + group + "'";
     }
 
     // Do not remove this method until all connectors are migrated to HttpEndpointConnectors#connect(HttpExecutionContext ctx)

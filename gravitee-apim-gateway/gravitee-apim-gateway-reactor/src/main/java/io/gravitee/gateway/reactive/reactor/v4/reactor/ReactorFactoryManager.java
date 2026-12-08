@@ -41,14 +41,26 @@ public class ReactorFactoryManager {
      */
     public void register(ReactorFactory<?> reactorFactory) {
         reactorFactories.add(reactorFactory);
+        log.info("Reactor factory {} registered, {} factories in total", reactorFactory.getClass().getName(), reactorFactories.size());
     }
 
     public List<ReactorHandler> create(final Reactable reactable) {
         if (reactable != null) {
-            return reactorFactories
+            final List<ReactorFactory> accepting = reactorFactories
                 .stream()
                 .filter(reactorFactory -> reactorFactory.support(reactable.getClass()))
                 .filter(reactorFactory -> reactorFactory.canCreate(reactable))
+                .toList();
+            log.debug(
+                "Reactor factories accepting {}: {}",
+                reactable,
+                accepting
+                    .stream()
+                    .map(reactorFactory -> reactorFactory.getClass().getSimpleName())
+                    .toList()
+            );
+            return accepting
+                .stream()
                 .map(reactorFactory -> reactorFactory.create(reactable))
                 .collect(Collectors.toList());
         }

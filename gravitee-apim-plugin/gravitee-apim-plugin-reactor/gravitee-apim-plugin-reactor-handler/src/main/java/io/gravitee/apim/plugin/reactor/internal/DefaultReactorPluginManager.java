@@ -70,6 +70,7 @@ public class DefaultReactorPluginManager extends AbstractPluginManager<ReactorPl
             (DefaultListableBeanFactory) ((ConfigurableApplicationContext) applicationContext).getBeanFactory();
         beanFactory.registerSingleton(plugin.clazz(), reactorFactory);
 
+        log.info("Reactor plugin {} loaded with factory {}", plugin.id(), plugin.clazz());
         factoryManager.register(reactorFactory);
         registerServices(pluginContext, beanFactory);
     }
