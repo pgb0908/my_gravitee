@@ -22,6 +22,7 @@ import io.gravitee.gateway.reactive.api.ExecutionFailure;
 import io.gravitee.gateway.reactive.api.context.http.HttpPlainExecutionContext;
 import io.gravitee.gateway.reactive.api.policy.http.HttpPolicy;
 import io.reactivex.rxjava3.core.Completable;
+import lombok.CustomLog;
 
 /**
  * Refuses, before the provider is called, a chat completion whose messages contain a blocked word.
@@ -29,6 +30,7 @@ import io.reactivex.rxjava3.core.Completable;
  * The refusal does not name the word, so that a client cannot probe the list, and neither the prompt nor the word is
  * logged.
  */
+@CustomLog
 public class LlmPromptGuardPolicy implements HttpPolicy {
 
     static final String PROMPT_BLOCKED_KEY = "LLM_PROMPT_BLOCKED";
@@ -52,8 +54,11 @@ public class LlmPromptGuardPolicy implements HttpPolicy {
             .bodyOrEmpty()
             .flatMapCompletable(body -> {
                 if (!blockedWords.foundIn(body.getBytes())) {
+                    ctx.withLogger(log).debug("No blocked word in the prompt of {} bytes, letting it through", body.length());
                     return Completable.complete();
                 }
+                // The word that matched is not logged: it would put part of the prompt in the logs.
+                ctx.withLogger(log).debug("The prompt of {} bytes contains a blocked word, answering 400", body.length());
                 return ctx.interruptWith(
                     new ExecutionFailure(400).key(PROMPT_BLOCKED_KEY).contentType("application/json").message(PROMPT_BLOCKED_BODY)
                 );

@@ -208,10 +208,9 @@ public class LlmApiReactor extends AbstractApiReactor {
         this.logGuardService = logGuardService;
         this.node = node;
 
-        this.tokenLimitInvoker = new TokenLimitInvoker(
-            endpointInvoker(endpointManager),
-            new TokenBudget(TokenLimits.of(api.getDefinition().getListeners()), Clock.systemUTC())
-        );
+        final TokenLimits tokenLimits = TokenLimits.of(api.getDefinition().getListeners());
+        log.info("LLM API {} token limits by plan: {}", api.getId(), tokenLimits.isEmpty() ? "none" : tokenLimits);
+        this.tokenLimitInvoker = new TokenLimitInvoker(endpointInvoker(endpointManager), new TokenBudget(tokenLimits, Clock.systemUTC()));
         this.defaultInvoker = tokenLimitInvoker;
 
         this.beforeHandleProcessors = apiProcessorChainFactory.beforeHandle(api);
@@ -248,11 +247,14 @@ public class LlmApiReactor extends AbstractApiReactor {
             if (api.getDefinition().failoverEnabled()) {
                 log.warn("API {} routes chat completions by model: its failover configuration is not used", api.getId());
             }
+            log.info("LLM API {} routes by model to provider groups: {}", api.getId(), routes);
             return new ModelRoutingInvoker(endpointInvoker, routes);
         }
         if (api.getDefinition().failoverEnabled()) {
+            log.info("LLM API {} has no model routing, it uses the API failover", api.getId());
             return new FailoverInvoker(endpointInvoker, api.getDefinition().getFailover(), api.getId(), endpointManager);
         }
+        log.info("LLM API {} has no model routing, every request goes to the default endpoint", api.getId());
         return endpointInvoker;
     }
 
@@ -278,6 +280,7 @@ public class LlmApiReactor extends AbstractApiReactor {
         ctx.setInternalAttribute(ATTR_INTERNAL_ENTRYPOINT_CONNECTOR_RESOLVER, entrypointConnectorResolver);
         prepareMetrics(ctx);
 
+        ctx.withLogger(log).debug("LLM API {} handles {} {}", api.getId(), ctx.request().method(), ctx.request().pathInfo());
         return handleRequest(ctx);
     }
 
@@ -365,7 +368,13 @@ public class LlmApiReactor extends AbstractApiReactor {
     // counted against the plan limit wait for the end of the response; both happen as well when sending it fails.
     private Completable recordUsageOnceSent(final Completable sendResponse, final MutableExecutionContext ctx) {
         final Completable recordUsage = usageProcessor.execute(ctx).andThen(tokenLimitInvoker.recordUsedTokens(ctx));
-        return sendResponse.onErrorResumeNext(error -> recordUsage.andThen(Completable.error(error))).andThen(recordUsage);
+        return sendResponse
+            .onErrorResumeNext(error -> {
+                ctx.withLogger(log).debug("Sending the response failed, recording the usage anyway: {}", error.toString());
+                return recordUsage.andThen(Completable.error(error));
+            })
+            .andThen(Completable.fromRunnable(() -> ctx.withLogger(log).debug("Response sent with status {}", ctx.response().status())))
+            .andThen(recordUsage);
     }
 
     private Completable startPhaseTracing(final MutableExecutionContext ctx, final ExecutionPhase executionPhase) {

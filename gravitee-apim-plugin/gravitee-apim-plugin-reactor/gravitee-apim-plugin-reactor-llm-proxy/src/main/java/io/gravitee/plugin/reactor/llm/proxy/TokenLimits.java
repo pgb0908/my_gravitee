@@ -88,6 +88,11 @@ final class TokenLimits {
         return plan == null ? Optional.empty() : Optional.ofNullable(limitsByPlan.get(plan));
     }
 
+    @Override
+    public String toString() {
+        return limitsByPlan.toString();
+    }
+
     private static void readLimits(Entrypoint entrypoint, Map<String, TokenLimit> limitsByPlan) {
         if (entrypoint.getConfiguration() == null) {
             return;

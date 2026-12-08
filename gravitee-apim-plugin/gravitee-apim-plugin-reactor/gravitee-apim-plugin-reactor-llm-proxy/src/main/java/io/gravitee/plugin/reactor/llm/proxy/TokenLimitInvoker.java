@@ -20,11 +20,13 @@ import io.gravitee.gateway.reactive.api.context.ContextAttributes;
 import io.gravitee.gateway.reactive.api.context.http.HttpExecutionContext;
 import io.gravitee.gateway.reactive.api.invoker.HttpInvoker;
 import io.reactivex.rxjava3.core.Completable;
+import lombok.CustomLog;
 
 /**
  * Refuses, before any provider is called, a request whose application has used the token limit of its plan, and
  * counts the tokens of each answer once it has been sent.
  */
+@CustomLog
 class TokenLimitInvoker implements HttpInvoker {
 
     static final String TOKEN_LIMIT_EXCEEDED_KEY = "LLM_TOKEN_LIMIT_EXCEEDED";
@@ -47,7 +49,16 @@ class TokenLimitInvoker implements HttpInvoker {
     @Override
     public Completable invoke(HttpExecutionContext ctx) {
         return Completable.defer(() -> {
-            if (budget.isExhausted(attribute(ctx, ContextAttributes.ATTR_PLAN), attribute(ctx, ContextAttributes.ATTR_APPLICATION))) {
+            final String plan = attribute(ctx, ContextAttributes.ATTR_PLAN);
+            final String application = attribute(ctx, ContextAttributes.ATTR_APPLICATION);
+            if (budget.isExhausted(plan, application)) {
+                ctx
+                    .withLogger(log)
+                    .debug(
+                        "Token limit reached for plan '{}' and application '{}', answering 429 without calling the provider",
+                        plan,
+                        application
+                    );
                 return ctx.interruptWith(
                     new ExecutionFailure(TOO_MANY_REQUESTS)
                         .key(TOKEN_LIMIT_EXCEEDED_KEY)
@@ -55,6 +66,7 @@ class TokenLimitInvoker implements HttpInvoker {
                         .message(OpenAiBodies.tokenLimitReached())
                 );
             }
+            ctx.withLogger(log).debug("Token limit check passed for plan '{}' and application '{}'", plan, application);
             return delegate.invoke(ctx);
         });
     }
@@ -62,9 +74,27 @@ class TokenLimitInvoker implements HttpInvoker {
     /** An answer without usage, such as a provider error, uses no tokens. */
     Completable recordUsedTokens(HttpExecutionContext ctx) {
         return Completable.fromRunnable(() -> {
-            if (ctx.getAttribute(LlmUsageProcessor.ATTR_TOTAL_TOKENS) instanceof Long tokens) {
-                budget.consume(attribute(ctx, ContextAttributes.ATTR_PLAN), attribute(ctx, ContextAttributes.ATTR_APPLICATION), tokens);
+            if (!(ctx.getAttribute(LlmUsageProcessor.ATTR_TOTAL_TOKENS) instanceof Long tokens)) {
+                ctx.withLogger(log).debug("The answer reports no token usage, nothing is counted against the token limit");
+                return;
             }
+            final String plan = attribute(ctx, ContextAttributes.ATTR_PLAN);
+            final String application = attribute(ctx, ContextAttributes.ATTR_APPLICATION);
+            budget
+                .consume(plan, application, tokens)
+                .ifPresentOrElse(
+                    used ->
+                        ctx
+                            .withLogger(log)
+                            .debug(
+                                "Counted {} tokens for plan '{}' and application '{}': {} used in the current window",
+                                tokens,
+                                plan,
+                                application,
+                                used
+                            ),
+                    () -> ctx.withLogger(log).debug("Plan '{}' has no token limit, {} tokens are not counted", plan, tokens)
+                );
         });
     }
 

@@ -82,6 +82,7 @@ public class LlmProxyEntrypointConnector extends HttpEntrypointSyncConnector {
         final HttpMethod method = ctx.request().method();
         final String path = path(ctx.request().pathInfo());
         if (AllowedOperations.isAllowed(method, path)) {
+            ctx.withLogger(log).debug("{} {} is an allowed LLM operation", method, path);
             // The Gateway caches a buffered request body, so the endpoint still reads it in full.
             return ctx
                 .request()
@@ -89,6 +90,7 @@ public class LlmProxyEntrypointConnector extends HttpEntrypointSyncConnector {
                 .doOnSuccess(body -> exposeRequestFields(ctx, body))
                 .ignoreElement();
         }
+        ctx.withLogger(log).debug("{} {} is not an allowed LLM operation, answering 404", method, path);
         return ctx.interruptWith(
             new ExecutionFailure(404)
                 .key(PATH_NOT_ALLOWED_KEY)
@@ -104,10 +106,14 @@ public class LlmProxyEntrypointConnector extends HttpEntrypointSyncConnector {
 
     private static void exposeRequestFields(HttpExecutionContext ctx, Buffer body) {
         if (body.length() == 0) {
+            ctx.withLogger(log).debug("The request has no body, {} and {} are left unset", ATTR_MODEL, ATTR_STREAM);
             return;
         }
         ChatRequest.parse(body.getBytes()).ifPresentOrElse(
             request -> {
+                ctx
+                    .withLogger(log)
+                    .debug("Request body of {} bytes asks for model '{}' with stream {}", body.length(), request.model(), request.stream());
                 if (request.model() != null) {
                     ctx.setAttribute(ATTR_MODEL, request.model());
                 }

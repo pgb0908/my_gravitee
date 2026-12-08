@@ -18,6 +18,7 @@ package io.gravitee.plugin.reactor.llm.proxy;
 import io.gravitee.plugin.reactor.llm.proxy.TokenLimits.TokenLimit;
 import java.time.Clock;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -51,15 +52,23 @@ final class TokenBudget {
             .orElse(false);
     }
 
-    void consume(String plan, String application, long tokens) {
-        limits
+    /**
+     * @return the tokens the consumer has used in the current window, or empty when its plan has no limit
+     */
+    OptionalLong consume(String plan, String application, long tokens) {
+        return limits
             .forPlan(plan)
-            .ifPresent(limit -> {
+            .map(limit -> {
                 final long window = window(limit);
-                usageByConsumer.merge(new Consumer(plan, application), new Usage(window, tokens), (used, added) ->
-                    used.window() == window ? new Usage(window, used.tokens() + tokens) : added
+                return OptionalLong.of(
+                    usageByConsumer
+                        .merge(new Consumer(plan, application), new Usage(window, tokens), (used, added) ->
+                            used.window() == window ? new Usage(window, used.tokens() + tokens) : added
+                        )
+                        .tokens()
                 );
-            });
+            })
+            .orElse(OptionalLong.empty());
     }
 
     private long window(TokenLimit limit) {

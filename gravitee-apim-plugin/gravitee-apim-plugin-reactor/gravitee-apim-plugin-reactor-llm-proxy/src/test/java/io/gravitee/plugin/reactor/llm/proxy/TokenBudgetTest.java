@@ -69,6 +69,21 @@ class TokenBudgetTest {
     }
 
     @Test
+    void should_tell_the_tokens_used_in_the_current_window() {
+        assertThat(budget.consume("gold", "app-1", 30)).hasValue(30);
+        assertThat(budget.consume("gold", "app-1", 50)).hasValue(80);
+
+        clock.advance(Duration.ofMinutes(1));
+
+        assertThat(budget.consume("gold", "app-1", 10)).hasValue(10);
+    }
+
+    @Test
+    void should_tell_nothing_used_for_a_plan_without_limit() {
+        assertThat(budget.consume("free", "app-1", 30)).isEmpty();
+    }
+
+    @Test
     void should_never_stop_a_plan_without_limit() {
         budget.consume("free", "app-1", 1_000_000);
 

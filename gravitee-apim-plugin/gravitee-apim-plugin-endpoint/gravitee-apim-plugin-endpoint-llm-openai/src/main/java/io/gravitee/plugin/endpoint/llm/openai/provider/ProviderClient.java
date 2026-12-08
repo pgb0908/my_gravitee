@@ -25,12 +25,14 @@ import io.vertx.rxjava3.core.Vertx;
 import io.vertx.rxjava3.core.http.HttpClient;
 import io.vertx.rxjava3.core.http.HttpClientRequest;
 import io.vertx.rxjava3.core.http.HttpClientResponse;
+import lombok.CustomLog;
 
 /**
  * Sends calls to one provider over a single pooled HTTP client.
  * <p>
  * Answers are returned as soon as their head is received; their body is read as it is subscribed to.
  */
+@CustomLog
 public class ProviderClient {
 
     private final ProviderAddress address;
@@ -55,6 +57,7 @@ public class ProviderClient {
     // The client is created lazily because Vert.x is only reachable from a request's execution context.
     private synchronized HttpClient httpClient(Vertx vertx) {
         if (httpClient == null) {
+            log.debug("Creating the HTTP client for the LLM provider at {}:{} (TLS: {})", address.host(), address.port(), address.ssl());
             httpClient = vertx.createHttpClient(new HttpClientOptions());
         }
         return httpClient;
@@ -77,7 +80,10 @@ public class ProviderClient {
         return response
             .toFlowable()
             .map(Buffer::getBytes)
-            .doOnCancel(() -> response.request().reset());
+            .doOnCancel(() -> {
+                log.debug("The answer is no longer read, resetting the request to the LLM provider");
+                response.request().reset();
+            });
     }
 
     private static Single<HttpClientResponse> send(HttpClientRequest request, byte[] body) {

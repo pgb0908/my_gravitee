@@ -72,6 +72,11 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
         this.configuration = configuration;
         this.sharedConfiguration = sharedConfiguration;
         this.providerClient = new ProviderClient(ProviderAddress.parse(configuration.getBaseUrl()));
+        log.debug(
+            "llm-openai endpoint created for {} (provider key configured: {})",
+            configuration.getBaseUrl(),
+            sharedConfiguration != null && sharedConfiguration.getApiKey() != null && !sharedConfiguration.getApiKey().isBlank()
+        );
     }
 
     @Override
@@ -96,8 +101,29 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
             .bodyOrEmpty()
             .flatMapCompletable(body -> {
                 final ProviderRequestBody requestBody = ProviderRequestBody.prepare(body.getBytes());
+                ctx
+                    .withLogger(log)
+                    .debug(
+                        "Calling the LLM provider: {} {}{} with a body of {} bytes (usage requested by the gateway: {})",
+                        ctx.request().method(),
+                        configuration.getBaseUrl(),
+                        path(ctx.request()),
+                        requestBody.body().length,
+                        requestBody.usageAddedByGateway()
+                    );
+                final long start = System.currentTimeMillis();
                 return providerClient
                     .send(ctx.getComponent(Vertx.class), providerCall(ctx.request(), requestBody.body(), sharedConfiguration.getApiKey()))
+                    .doOnSuccess(answer ->
+                        ctx
+                            .withLogger(log)
+                            .debug(
+                                "The LLM provider answered {} ({}) in {} ms",
+                                answer.status(),
+                                answer.contentType(),
+                                System.currentTimeMillis() - start
+                            )
+                    )
                     .flatMapCompletable(answer -> relay(ctx, answer, requestBody.usageAddedByGateway()));
             })
             .onErrorResumeNext(error -> {
@@ -118,6 +144,7 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
         }
         final Flowable<Buffer> body = answer.body().map(Buffer::buffer);
         if (isEventStream(answer.contentType())) {
+            ctx.withLogger(log).debug("Relaying the provider answer as an event stream");
             // The response head is already sent when the stream breaks: failing the chunks cuts the client connection,
             // so that a truncated answer is not taken for a complete one.
             response.chunks(
@@ -126,12 +153,14 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
                     .doOnError(error ->
                         ctx.withLogger(log).warn("The event stream of the LLM provider at {} broke off", configuration.getBaseUrl(), error)
                     )
+                    .doOnComplete(() -> ctx.withLogger(log).debug("The event stream of the LLM provider ended"))
             );
             return Completable.complete();
         }
         return body
             .reduce(Buffer.buffer(), Buffer::appendBuffer)
             .doOnSuccess(whole -> {
+                ctx.withLogger(log).debug("Relaying the whole provider answer of {} bytes", whole.length());
                 Usage.from(answer.contentType(), whole.getBytes()).ifPresent(usage -> exposeUsage(ctx, usage));
                 // chunks() rather than body(): body() is ignored on a response the gateway treats as streaming.
                 response.chunks(Flowable.just(whole));
@@ -181,6 +210,15 @@ public class LlmOpenAiEndpointConnector extends HttpEndpointSyncConnector {
 
     // The llm-proxy reactor writes the usage line once the response is sent, so every request is logged, failed ones included.
     private static void exposeUsage(HttpExecutionContext ctx, Usage usage) {
+        ctx
+            .withLogger(log)
+            .debug(
+                "Provider usage: model '{}', {} prompt + {} completion = {} total tokens",
+                usage.model(),
+                usage.promptTokens(),
+                usage.completionTokens(),
+                usage.totalTokens()
+            );
         ctx.setAttribute(ATTR_RESPONSE_MODEL, usage.model());
         ctx.setAttribute(ATTR_PROMPT_TOKENS, usage.promptTokens());
         ctx.setAttribute(ATTR_COMPLETION_TOKENS, usage.completionTokens());

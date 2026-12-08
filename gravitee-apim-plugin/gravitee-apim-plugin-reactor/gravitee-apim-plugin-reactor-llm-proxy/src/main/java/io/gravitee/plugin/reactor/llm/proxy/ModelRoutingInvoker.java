@@ -66,15 +66,19 @@ class ModelRoutingInvoker implements HttpInvoker {
     public Completable invoke(HttpExecutionContext ctx) {
         return Completable.defer(() -> {
             if (isModelList(ctx.request())) {
+                ctx.withLogger(log).debug("Answering the model list from the routing table: {}", routes.models());
                 return answerModelList(ctx.response());
             }
             if (!(ctx.getAttribute(LlmUsageProcessor.ATTR_REQUESTED_MODEL) instanceof String model)) {
+                ctx.withLogger(log).debug("The request names no model, answering 400");
                 return ctx.interruptWith(openAiFailure(400, MODEL_MISSING_KEY, OpenAiBodies.modelMissing()));
             }
             final List<String> groups = routes.groupsFor(model);
             if (groups.isEmpty()) {
+                ctx.withLogger(log).debug("No provider group serves model '{}', answering 404", model);
                 return ctx.interruptWith(openAiFailure(404, MODEL_NOT_FOUND_KEY, OpenAiBodies.modelNotFound(model)));
             }
+            ctx.withLogger(log).debug("Model '{}' is served by provider groups {}", model, groups);
             return invoke(ctx, groups, 0);
         });
     }
@@ -83,11 +87,21 @@ class ModelRoutingInvoker implements HttpInvoker {
         final String group = groups.get(index);
         final boolean last = index == groups.size() - 1;
         return Completable.defer(() -> {
+            ctx.withLogger(log).debug("Calling provider group '{}' (attempt {} of {})", group, index + 1, groups.size());
             ctx.setInternalAttribute(ATTR_INTERNAL_FAILOVER_ENDPOINT_NAME, group);
             return endpointInvoker.invoke(ctx);
         })
-            .andThen(Single.fromCallable(() -> !last && isHandOverStatus(ctx.response().status())))
-            .onErrorResumeNext(error -> !last && isHandOverFailure(error) ? Single.just(true) : Single.error(error))
+            .andThen(
+                Single.fromCallable(() -> {
+                    final int status = ctx.response().status();
+                    ctx.withLogger(log).debug("Provider group '{}' answered {}", group, status);
+                    return !last && isHandOverStatus(status);
+                })
+            )
+            .onErrorResumeNext(error -> {
+                ctx.withLogger(log).debug("Provider group '{}' failed: {}", group, describe(error));
+                return !last && isHandOverFailure(error) ? Single.just(true) : Single.error(error);
+            })
             .flatMapCompletable(handOver -> {
                 if (!handOver) {
                     return Completable.complete();
@@ -119,6 +133,14 @@ class ModelRoutingInvoker implements HttpInvoker {
     // The llm-openai endpoint interrupts with a 5xx when the provider cannot be reached.
     private static boolean isHandOverFailure(Throwable error) {
         return error instanceof InterruptionFailureException interruption && interruption.getExecutionFailure().statusCode() >= 500;
+    }
+
+    private static String describe(Throwable error) {
+        if (error instanceof InterruptionFailureException interruption) {
+            final ExecutionFailure failure = interruption.getExecutionFailure();
+            return "interrupted with status " + failure.statusCode() + " and key " + failure.key();
+        }
+        return error.toString();
     }
 
     private static boolean isModelList(HttpRequest request) {

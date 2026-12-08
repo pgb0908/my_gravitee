@@ -50,12 +50,14 @@ import io.gravitee.plugin.apiservice.ApiServicePluginManager;
 import io.gravitee.plugin.endpoint.EndpointConnectorPluginManager;
 import io.gravitee.plugin.entrypoint.EntrypointConnectorPluginManager;
 import java.util.List;
+import lombok.CustomLog;
 import org.springframework.context.ApplicationContext;
 
 /**
  * Builds an {@link LlmApiReactor} for each V4 API of type {@code LLM_PROXY}. The per-API components (policies,
  * endpoints, resources, flow chains) are assembled as for the default V4 reactor.
  */
+@CustomLog
 public class LlmProxyApiReactorFactory extends DefaultApiReactorFactory {
 
     public LlmProxyApiReactorFactory(
@@ -111,6 +113,12 @@ public class LlmProxyApiReactorFactory extends DefaultApiReactorFactory {
     @Override
     public boolean canCreate(Api api) {
         // ReactorFactoryManager builds a reactor with every factory that accepts the API: never accept the default factory's PROXY APIs.
+        final boolean accepted = isHttpLlmProxy(api);
+        log.debug("LLM reactor factory {} API {} (type {})", accepted ? "accepts" : "declines", api.getId(), api.getDefinition().getType());
+        return accepted;
+    }
+
+    private static boolean isHttpLlmProxy(Api api) {
         return (
             api.getDefinitionVersion() == DefinitionVersion.V4 &&
             api.getDefinition().getType() == ApiType.LLM_PROXY &&

@@ -67,6 +67,11 @@ final class ModelRoutes {
         return List.copyOf(groupsByModel.keySet());
     }
 
+    @Override
+    public String toString() {
+        return groupsByModel.toString();
+    }
+
     private static List<String> models(EndpointGroup group) {
         if (group.getSharedConfiguration() == null) {
             return List.of();
