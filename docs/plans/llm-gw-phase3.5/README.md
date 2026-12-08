@@ -61,6 +61,86 @@ Phase 3와 같은 방식으로, 단계마다 기능 하나를 붙이고 **자동
 
 단계 문서(`01-llm-reactor.md` 등)는 각 단계를 시작할 때 씁니다. 형식은 Phase 3와 같고, 끝에 **결과**, **코드 변경 기록**, **시행착오**를 둡니다.
 
+## 핵심 소스코드
+
+Phase 3.5의 코드를 읽을 때 따라갈 길을 두 갈래로 모았습니다. **핸들러 등록**은 Gateway가 뜨고 API가 배포될 때 한 번 일어나고, **요청 처리**는 요청마다 일어납니다. 표는 위에서 아래로 실제로 불리는 순서입니다. 줄 번호는 2026-12-08 작업 트리 기준이라 코드가 바뀌면 어긋날 수 있습니다.
+
+### 핸들러 등록: 플러그인 적재부터 리액터 생성까지
+
+**① Gateway 기동: 리액터 플러그인을 적재해 팩토리를 등록함**
+
+| 순서 | 소스 | 하는 일 |
+|---|---|---|
+| 1 | [plugin.properties](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/resources/plugin.properties) | `type=reactor`, `class=LlmProxyApiReactorFactory`. Gateway가 이 플러그인을 리액터 플러그인으로 알아봄 |
+| 2 | [ReactorPluginHandler.register](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-handler/src/main/java/io/gravitee/apim/plugin/reactor/internal/ReactorPluginHandler.java#L58) | `type=reactor` 플러그인을 받아 플러그인 관리자에 넘김 |
+| 3 | [DefaultReactorPluginManager.register](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-handler/src/main/java/io/gravitee/apim/plugin/reactor/internal/DefaultReactorPluginManager.java#L60) | 플러그인용 Spring 컨텍스트를 만들어 팩토리 빈을 꺼내고, [팩토리 관리자에 등록](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-handler/src/main/java/io/gravitee/apim/plugin/reactor/internal/DefaultReactorPluginManager.java#L74)함 |
+| 4 | [ReactorFactoryManager.register](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactive/reactor/v4/reactor/ReactorFactoryManager.java#L42) | 기본 팩토리 목록에 LLM 팩토리를 더함 |
+
+**② API 배포: 정의에 맞는 리액터를 만들고 시작함**
+
+| 순서 | 소스 | 하는 일 |
+|---|---|---|
+| 1 | [ReactorEventListener.onEvent](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactor/handler/ReactorEventListener.java#L40) | 배포(`DEPLOY`) 이벤트를 받아 핸들러 레지스트리에 넘김 |
+| 2 | [DefaultReactorHandlerRegistry.create](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactor/handler/impl/DefaultReactorHandlerRegistry.java#L46) → [prepare](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactor/handler/impl/DefaultReactorHandlerRegistry.java#L55) | 리액터를 만들어 시작하고 [등록](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactor/handler/impl/DefaultReactorHandlerRegistry.java#L73)함 |
+| 3 | [ReactorFactoryManager.create](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactive/reactor/v4/reactor/ReactorFactoryManager.java#L47) | `canCreate`가 참인 **모든** 팩토리로 리액터를 만듦. 그래서 LLM 팩토리는 `LLM_PROXY`가 아닌 API를 절대 받으면 안 됨 |
+| 4 | [LlmProxyApiReactorFactory.canCreate](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmProxyApiReactorFactory.java#L114) | V4, `LLM_PROXY`, HTTP 리스너인 API만 받음 |
+| 5 | [AbstractApiReactorFactory.create](../../../gravitee-apim-gateway/gravitee-apim-gateway-handlers/gravitee-apim-gateway-handlers-api/src/main/java/io/gravitee/gateway/reactive/handlers/api/v4/AbstractApiReactorFactory.java#L88) | 정책·endpoint·리소스 관리자와 flow 체인 팩토리를 조립한 뒤 `buildApiReactor`를 부름 |
+| 6 | [LlmProxyApiReactorFactory.buildApiReactor](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmProxyApiReactorFactory.java#L134) | 조립된 부품으로 `LlmApiReactor`를 만듦 |
+| 7 | [LlmApiReactor 생성자](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L168) | invoker 체인 `TokenLimitInvoker → ModelRoutingInvoker → HttpEndpointInvoker`를 만듦. 한도는 [TokenLimits.of](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/TokenLimits.java#L70)가 entrypoint 설정에서 읽음 |
+| 8 | [LlmApiReactor.endpointInvoker](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L243) | 라우팅 표([ModelRoutes.of](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/ModelRoutes.java#L45))가 있으면 모델 라우팅을 쓰고, 없으면 API failover나 기본 endpoint를 씀 |
+| 9 | [LlmApiReactor.doStart](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L587) | 정책·리소스·endpoint 관리자와 보안 체인을 시작함 |
+| 10 | [LlmApiReactor.acceptors](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L548) | 이 API가 받을 host·path를 내놓음. 레지스트리가 이것을 [등록](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactor/handler/impl/DefaultReactorHandlerRegistry.java#L200)해 요청 라우팅에 씀 |
+
+### 요청 처리: 요청 하나가 지나가는 길
+
+**① 리액터를 찾아 넘김**
+
+| 순서 | 소스 | 하는 일 |
+|---|---|---|
+| 1 | [DefaultHttpRequestDispatcher.dispatch](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactive/reactor/DefaultHttpRequestDispatcher.java#L158) | 모든 HTTP 요청의 입구 |
+| 2 | [httpAcceptorResolver.resolve](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactive/reactor/DefaultHttpRequestDispatcher.java#L215) | host·path로 acceptor를, 그래서 리액터를 찾음 |
+| 3 | [apiReactor.handle 호출](../../../gravitee-apim-gateway/gravitee-apim-gateway-reactor/src/main/java/io/gravitee/gateway/reactive/reactor/DefaultHttpRequestDispatcher.java#L295) | 실행 맥락을 만들어 리액터에 넘김 |
+
+**② `LlmApiReactor`의 요청 흐름**
+
+| 순서 | 소스 | 하는 일 |
+|---|---|---|
+| 1 | [LlmApiReactor.handle](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L272) | 맥락 속성, 지표, invoker를 준비함 |
+| 2 | [LlmApiReactor.handleRequest](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L317) | **흐름 전체가 한 메서드에 있음.** 조직 flow → 보안 체인 → entrypoint → 내부·플랜·API flow → endpoint 호출 → 응답 flow → 응답 전송 → 사용량 기록 |
+| 3 | [AbstractApiReactor.handleEntrypointRequest](../../../gravitee-apim-gateway/gravitee-apim-gateway-handlers/gravitee-apim-gateway-handlers-api/src/main/java/io/gravitee/gateway/reactive/handlers/api/v4/AbstractApiReactor.java#L89) | entrypoint를 골라 요청 처리를 맡김([흐름에서 부르는 자리](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L324)) |
+| 4 | [LlmProxyEntrypointConnector.handleRequest](../../../gravitee-apim-plugin/gravitee-apim-plugin-entrypoint/gravitee-apim-plugin-entrypoint-llm-proxy/src/main/java/io/gravitee/plugin/entrypoint/llm/proxy/LlmProxyEntrypointConnector.java#L81) | 허용된 OpenAI 경로만 통과시키고, [본문의 `model`·`stream`을 속성으로 남김](../../../gravitee-apim-plugin/gravitee-apim-plugin-entrypoint/gravitee-apim-plugin-entrypoint-llm-proxy/src/main/java/io/gravitee/plugin/entrypoint/llm/proxy/LlmProxyEntrypointConnector.java#L107) |
+| 5 | [LlmApiReactor.invokeBackend0](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L436) | flow가 끝나면 invoker 체인을 부름([흐름에서 부르는 자리](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L331)) |
+
+**③ invoker 체인: 한도 → 라우팅 → endpoint (4단계, 3단계)**
+
+| 순서 | 소스 | 하는 일 |
+|---|---|---|
+| 1 | [TokenLimitInvoker.invoke](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/TokenLimitInvoker.java#L50) | [TokenBudget.isExhausted](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/TokenBudget.java#L45)로 확인해 한도를 다 쓴 소비자는 provider를 부르지 않고 429 |
+| 2 | [ModelRoutingInvoker.invoke](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/ModelRoutingInvoker.java#L66) | `GET /v1/models`는 직접 답함. 모델이 없으면 400, 표에 없으면 404. 있으면 후보 그룹 목록으로 넘어감 |
+| 3 | [ModelRoutingInvoker.invoke(그룹, 순번)](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/ModelRoutingInvoker.java#L86) | 그룹 이름을 지정해 endpoint를 부름. 5xx·429·연결 실패면 [실패한 응답을 버리고](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/ModelRoutingInvoker.java#L116) 다음 그룹으로 넘김 |
+| 4 | [HttpEndpointInvoker.invoke](../../../gravitee-apim-gateway/gravitee-apim-gateway-core/src/main/java/io/gravitee/gateway/reactive/core/v4/invoker/HttpEndpointInvoker.java#L84) → [resolveConnector](../../../gravitee-apim-gateway/gravitee-apim-gateway-core/src/main/java/io/gravitee/gateway/reactive/core/v4/invoker/HttpEndpointInvoker.java#L108) | 지정된 그룹에서 [endpoint를 하나 골라](../../../gravitee-apim-gateway/gravitee-apim-gateway-core/src/main/java/io/gravitee/gateway/reactive/core/v4/invoker/HttpEndpointInvoker.java#L143) 커넥터를 부름 |
+
+**④ provider 호출과 스트리밍 (2단계)**
+
+| 순서 | 소스 | 하는 일 |
+|---|---|---|
+| 1 | [LlmOpenAiEndpointConnector.connect](../../../gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai/src/main/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnector.java#L98) | 요청 본문을 준비해 provider를 부름. 닿지 못하면 502 |
+| 2 | [ProviderRequestBody.prepare](../../../gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai/src/main/java/io/gravitee/plugin/endpoint/llm/openai/ProviderRequestBody.java#L34) | `stream=true`면 `stream_options.include_usage`를 켬 |
+| 3 | [ProviderClient.send](../../../gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai/src/main/java/io/gravitee/plugin/endpoint/llm/openai/provider/ProviderClient.java#L45) | Vert.x HTTP 클라이언트로 호출. [응답 본문은 청크 단위로 넘기고](../../../gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai/src/main/java/io/gravitee/plugin/endpoint/llm/openai/provider/ProviderClient.java#L79), 클라이언트가 끊으면 provider 요청을 리셋함 |
+| 4 | [LlmOpenAiEndpointConnector.relay](../../../gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai/src/main/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnector.java#L139) | 이벤트 스트림은 이벤트마다 흘려보내고, 그 밖의 응답은 다 읽은 뒤 넘김 |
+| 5 | [SseUsageTap.apply](../../../gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai/src/main/java/io/gravitee/plugin/endpoint/llm/openai/SseUsageTap.java#L52) → [relay](../../../gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai/src/main/java/io/gravitee/plugin/endpoint/llm/openai/SseUsageTap.java#L63) | 청크를 SSE 이벤트로 다시 묶어 사용량 이벤트를 찾고, Gateway가 켠 사용량 이벤트는 클라이언트에 보내지 않음 |
+| 6 | [LlmOpenAiEndpointConnector.exposeUsage](../../../gravitee-apim-plugin/gravitee-apim-plugin-endpoint/gravitee-apim-plugin-endpoint-llm-openai/src/main/java/io/gravitee/plugin/endpoint/llm/openai/LlmOpenAiEndpointConnector.java#L212) | 응답 모델과 토큰 수를 맥락 속성(`llm.usage.*`)에 남김 |
+
+**⑤ 응답을 다 보낸 뒤 (1단계, 4단계)**
+
+| 순서 | 소스 | 하는 일 |
+|---|---|---|
+| 1 | [LlmApiReactor.recordUsageOnceSent](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmApiReactor.java#L369) | 응답 전송이 끝난 뒤(실패해도) 사용량을 기록함. 스트림의 토큰 수는 이때에야 알 수 있음 |
+| 2 | [LlmUsageProcessor.execute](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/LlmUsageProcessor.java#L46) | 요청마다 사용량 줄 하나를 남김 |
+| 3 | [TokenLimitInvoker.recordUsedTokens](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/TokenLimitInvoker.java#L75) | [TokenBudget.consume](../../../gravitee-apim-plugin/gravitee-apim-plugin-reactor/gravitee-apim-plugin-reactor-llm-proxy/src/main/java/io/gravitee/plugin/reactor/llm/proxy/TokenBudget.java#L58)으로 `total_tokens`를 한도에서 차감함 |
+
+**참고: 3.5 다음에 붙은 정책.** [LlmPromptGuardPolicy.onRequest](../../../gravitee-apim-plugin/gravitee-apim-plugin-policy/gravitee-apim-plugin-policy-llm-prompt-guard/src/main/java/io/gravitee/policy/llm/promptguard/LlmPromptGuardPolicy.java#L51)는 ②의 API flow 안에서 돌고, 금지어가 든 프롬프트를 endpoint 호출 전에 400으로 막습니다.
+
 ## 1단계: 독립 리액터 `LlmApiReactor`
 
 기능을 더하지 않고 리액터만 바꿉니다. 동작은 지금과 같아야 하며, 기존 테스트가 그것을 확인합니다.
